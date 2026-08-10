@@ -1,0 +1,12 @@
+{
+  "name": "book-a-barber-netlify",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^10.0.0"
+  },
+  "scripts": {
+    "build": "node -e \"console.log('BOOK A BARBER ready for Netlify')\""
+  }
+}
