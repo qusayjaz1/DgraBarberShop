@@ -1,39 +1,51 @@
-# BOOK A BARBER — GitHub + Netlify Ready
+# BOOK A BARBER — PRO
 
-This edition is designed to be uploaded directly to GitHub and deployed by Netlify.
+GitHub + Netlify ready. No MySQL. No Maven.
 
-## What is included
-- Customer booking with live available slots
-- Service + barber selection
-- Change/cancel reservation with phone + booking code
-- Admin dashboard (default PIN `1234`)
-- Block/close any time during the day, for one barber or all barbers
-- Prevent double bookings
-- Automatic confirmation message support
-- Send one customer a custom message
-- Send all booked customers for a date a custom morning/update message
-- Optional Twilio SMS and phone "Press 1 to receive booking link" support
-- Persistent data using Netlify Blobs — no MySQL and no Maven
-- Netlify routing already configured
+## Portals
+- Customer Portal
+- Barber Portal
+- Admin Portal
 
-## Deploy from GitHub
-1. Create/open your GitHub repository.
-2. Upload **the contents of this folder** to the repository root. Do not upload the ZIP as one file.
-3. In Netlify choose **Add new project / Import an existing project** and select the GitHub repo.
-4. Netlify reads `netlify.toml`; keep the detected settings and deploy.
-5. Open the generated Netlify URL.
+## Netlify configuration
 
-## First login
-Admin PIN: `1234`
+Set `ADMIN_PIN` in the Netlify environment. On first installation, set `BARBER_ONE_PIN` and `BARBER_TWO_PIN` to enable sign-in for the two starter profiles. Additional barbers receive a PIN from the administrator. For an existing installation, rotate any previously distributed demo PINs before enabling sign-in.
 
-## Real SMS / call automation (optional)
-In Netlify Project configuration > Environment variables add:
-- `TWILIO_ACCOUNT_SID`
-- `TWILIO_AUTH_TOKEN`
-- `TWILIO_FROM_NUMBER`
+## Features
+- Customer booking using real available slots
+- Customer reschedule/cancel using phone + booking code
+- Separate barber portal
+- Barber can add/delete services
+- Barber can update phone, WhatsApp, bio and PIN
+- Barber can block individual times or full days
+- Barber can see and manage only their own bookings
+- Admin can see/manage all bookings and all barbers
+- Admin can add/delete barbers
+- Admin shop settings
+- Call buttons using `tel:`
+- WhatsApp buttons using `wa.me`
+- Message queue for booking confirmation and bulk daily messages
+- Responsive phone/web design
+- Premium animated barbershop UI
+- Netlify Blobs persistence
 
-Then in the Admin dashboard set your Booking URL to your final Netlify/custom domain.
-For incoming calls, configure your Twilio number voice webhook to:
-`https://YOUR-DOMAIN/twilio/voice`
+## Deploy
+Upload the CONTENTS of this folder to the ROOT of your GitHub repository.
 
-Without Twilio variables the site still works; messages are recorded as simulated instead of actually sent.
+Expected root:
+- `public/`
+- `netlify/`
+- `netlify.toml`
+- `package.json`
+- `README.md`
+
+Then connect the GitHub repo to Netlify.
+
+Netlify settings are already in `netlify.toml`:
+- Publish: `public`
+- Functions: `netlify/functions`
+
+## Important about SMS / WhatsApp automation
+The app provides click-to-call and click-to-WhatsApp immediately.
+
+The message queue stores automatic confirmation and bulk messages. To actually send SMS or WhatsApp automatically without pressing a button, connect a provider such as Twilio/WhatsApp Business API in a later step.

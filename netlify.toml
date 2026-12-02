@@ -1,26 +1,13 @@
 [build]
-  command = "npm run build"
   publish = "public"
   functions = "netlify/functions"
 
-[build.environment]
-  NODE_VERSION = "20"
+[functions]
+  node_bundler = "esbuild"
 
 [[redirects]]
   from = "/api/*"
-  to = "/.netlify/functions/api?path=:splat"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/twilio/voice"
-  to = "/.netlify/functions/api?path=twilio/voice"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/twilio/voice-choice"
-  to = "/.netlify/functions/api?path=twilio/voice-choice"
+  to = "/.netlify/functions/api"
   status = 200
   force = true
 
