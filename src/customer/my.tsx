@@ -1,0 +1,62 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Phone, Star } from 'lucide-react'
+import type { CustomerBooking } from '../../shared/types.ts'
+import { api } from '../lib/api.ts'
+import { remembered, tickets, useShop } from '../lib/data.tsx'
+import { useI18n } from '../lib/i18n.tsx'
+import { go, handoff } from '../lib/router.ts'
+import { Area, Button, Confirm, Field, Sheet, useRun, useToast } from '../ui.tsx'
+import { StampRow } from './home.tsx'
+import { TicketCard, TimePicker } from './parts.tsx'
+
+export function My() {
+  const { t, error } = useI18n(), toast = useToast(), run = useRun(), start = useMemo(() => handoff, [])
+  const [code, setCode] = useState(start.code ?? ''), [phone, setPhone] = useState(start.phone ?? remembered.get('phone')), [found, setFound] = useState<CustomerBooking | null>(null), [mine, setMine] = useState<CustomerBooking[]>([])
+  const find = useCallback(async (code: string, phone: string) => { const r = await api<CustomerBooking>('POST', 'my/find', { code, phone }); tickets.add({ code: r.booking.code, phone }); setFound(r) }, [])
+  useEffect(() => {
+    if (start.code) find(start.code, start.phone ?? '').catch(e => toast(error(e), true))
+    void Promise.all(tickets.all().map(x => api<CustomerBooking>('POST', 'my/find', x).catch(e => { if (e.message === 'notFound') tickets.drop(x.code); return null }))).then(l => setMine(l.filter(x => x !== null)))
+  }, [])
+  const onChange = (r: CustomerBooking) => { setFound(r); setMine(l => l.map(x => x.booking.code === r.booking.code ? r : x)) }
+  if (found) return <Mine key={found.booking.code} data={found} onChange={onChange} onBack={() => setFound(null)} />
+  return (
+    <div className="wrap narrow page">
+      <h1>{t('findTitle')}</h1>
+      {mine.length > 0 && <><h2 className="sub">{t('savedHere')}</h2><ul className="choices">{mine.sort((a, b) => (b.booking.date + b.booking.start).localeCompare(a.booking.date + a.booking.start)).map(m => <li key={m.booking.code}><MineRow m={m} onOpen={() => setFound(m)} /></li>)}</ul></>}
+      <form className="stack panel" onSubmit={e => { e.preventDefault(); void run(() => find(code, phone)) }}>
+        <Field label={t('code')} value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={10} dir="ltr" autoCapitalize="characters" autoComplete="off" className="code-input" />
+        <Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" autoComplete="tel" dir="ltr" />
+        <Button type="submit" busy={run.busy} disabled={!code.trim() || !phone.trim()}>{t('find')}</Button>
+      </form>
+    </div>
+  )
+}
+function MineRow({ m, onOpen }: { m: CustomerBooking; onOpen: () => void }) {
+  const i = useI18n(), b = m.booking
+  return <button type="button" className="choice" onClick={onOpen}><span className="grow"><b>{i.names(b.items)}</b><small className="muted num">{i.date(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{i.time(b.start)}</bdi></small></span><Status s={b.status} /></button>
+}
+export const Status = ({ s }: { s: CustomerBooking['booking']['status'] }) => { const { t } = useI18n(); return <span className={`status status-${s}`}>{t(`st_${s}`)}</span> }
+
+function Mine({ data, onChange, onBack }: { data: CustomerBooking; onChange: (r: CustomerBooking) => void; onBack: () => void }) {
+  const i = useI18n(), { t } = i, { config: c, refresh } = useShop(), run = useRun(), toast = useToast(), b = data.booking, l = data.loyalty
+  const [sheet, setSheet] = useState<'' | 'move' | 'cancel'>(''), [when, setWhen] = useState<{ date: string; start: number | null }>({ date: b.date, start: null }), [rating, setRating] = useState(0), [text, setText] = useState('')
+  const who = { code: b.code, phone: b.phone }, act = async (path: string, body = {}) => { onChange(await api<CustomerBooking>('POST', 'my/' + path, { ...who, ...body })); void refresh() }
+  return (
+    <div className="wrap mine page">
+      <div className="stack">
+        <h1>{t(`st_${b.status}`)}</h1>
+        {b.status === 'booked' && <><div className="row"><Button disabled={!data.canChange} onClick={() => setSheet('move')}>{t('change')}</Button><Button kind="line" disabled={!data.canChange} onClick={() => setSheet('cancel')}>{t('cancelBooking')}</Button></div>
+          {!data.canChange && <p className="muted">{t('lateNotice', { n: c.settings.cancelHours })}</p>}{!data.canChange && c.settings.phone && <a className="btn btn-line" href={'tel:' + c.settings.phone.replace(/[^\d+]/g, '')}><Phone size={18} />{t('call')} <bdi dir="ltr">{c.settings.phone}</bdi></a>}</>}
+        {(b.status === 'done' || b.status === 'cancelled' || b.status === 'noshow') && <div className="row"><Button onClick={() => go('book', { serviceIds: b.items.map(x => x.id), barberId: b.barberId })}>{t('again')}</Button></div>}
+        {b.status === 'done' && !b.reviewed && <form className="panel stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('review', { rating, text }); toast(t('thanks')) }) }}>
+          <h2>{t('rate')}</h2><div className="rate" role="radiogroup" aria-label={t('rate')}>{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={t('star', { n })} className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}><Star size={30} /></button>)}</div>
+          <Area label={t('rateText')} hint={t('noteHint')} value={text} onChange={setText} max={400} auto /><Button type="submit" disabled={!rating} busy={run.busy}>{t('sendReview')}</Button></form>}
+        {l.every > 0 && <div className="panel loyalty"><h2>{t('loyalty')}</h2><StampRow every={l.every} stamps={l.stamps} /><p>{l.free ? t('loyaltyFree') : t('loyaltyLeft', { n: l.every - l.stamps })}</p></div>}
+        <button type="button" className="text-btn" onClick={onBack}>{t('findTitle')}</button>
+      </div>
+      <TicketCard {...b} barber={i.of(c.barbers.find(x => x.id === b.barberId))} />
+      {sheet === 'cancel' && <Confirm title={t('cancelSure')} text={t('cancelText')} yes={t('cancelBooking')} no={t('keep')} onClose={() => setSheet('')} onYes={async () => { await act('cancel'); toast(t('cancelled')) }} />}
+      {sheet === 'move' && <Sheet wide title={t('change')} onClose={() => setSheet('')}><TimePicker serviceIds={b.items.map(x => x.id)} barberId={b.barberId} value={when} onPick={setWhen} /><div className="row end sticky"><Button busy={run.busy} disabled={when.start === null} onClick={() => run(async () => { await act('move', { ...when, barberId: b.barberId }); setSheet(''); toast(t('moved')) })}>{when.start === null ? t('change') : <>{t('change')}: <bdi className="num">{i.time(when.start)}</bdi></>}</Button></div></Sheet>}
+    </div>
+  )
+}

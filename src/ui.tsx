@@ -1,0 +1,107 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { Check, X } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useI18n } from './lib/i18n.tsx'
+import { go, href, type Page } from './lib/router.ts'
+
+/** An F whose bars thin out from top to bottom: a letter with a fade. */
+export const Mark = ({ size = 28 }: { size?: number }) => (
+  <svg viewBox="0 0 100 106" height={size} width={size * 100 / 106} aria-hidden="true" className="mark">
+    <path fill="currentColor" d="M0 0H100V26H0ZM0 31H36V50H0ZM0 55H78V70H0ZM0 75H36V86H0ZM0 91H36V98H0ZM0 102.5H36V106H0Z" />
+  </svg>
+)
+
+export const ease = [.2, .7, .2, 1] as const
+
+export function Link({ to, children, className, onGo, ...rest }: { to: Page; children: ReactNode; className?: string; onGo?: () => void; 'aria-current'?: 'page' | undefined }) {
+  return <a {...rest} href={href(to)} className={className} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onGo?.(); go(to) }}>{children}</a>
+}
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'main' | 'line' | 'quiet' | 'danger' | 'light'; busy?: boolean; small?: boolean }
+export const Button = ({ kind = 'main', busy, small, className = '', children, disabled, ...rest }: ButtonProps) => (
+  <button type="button" {...rest} disabled={disabled || busy} aria-busy={busy || undefined} className={`btn btn-${kind}${small ? ' btn-small' : ''} ${className}`}>{busy && <span className="spin" aria-hidden="true" />}{children}</button>
+)
+
+export function Field({ label, hint, error, children, ...rest }: { label: string; hint?: string; error?: string; children?: (p: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }) => ReactNode } & Omit<InputHTMLAttributes<HTMLInputElement>, 'children'>) {
+  const id = useId(), note = error || hint, props = { id, 'aria-describedby': note ? id + 'n' : undefined, 'aria-invalid': error ? true : undefined }
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {children ? children(props) : <input {...props} {...rest} />}
+      {note && <small id={id + 'n'} className={error ? 'bad' : ''}>{note}</small>}
+    </div>
+  )
+}
+export const Select = ({ label, value, onChange, options, hint }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; hint?: string }) => (
+  <Field label={label} hint={hint}>{p => <select {...p} value={value} onChange={e => onChange(e.target.value)}>{options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>}</Field>
+)
+export const Area = ({ label, value, onChange, hint, rows = 3, max = 500, auto }: { label: string; value: string; onChange: (v: string) => void; hint?: string; rows?: number; max?: number; auto?: boolean }) => (
+  <Field label={label} hint={hint}>{p => <textarea {...p} rows={rows} maxLength={max} value={value} dir={auto ? 'auto' : undefined} onChange={e => onChange(e.target.value)} />}</Field>
+)
+export const Toggle = ({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) => (
+  <label className="toggle"><input type="checkbox" role="switch" checked={on} onChange={e => onChange(e.target.checked)} /><span className="track" aria-hidden="true" /><span>{label}</span></label>
+)
+export function Segments<T extends string>({ value, onChange, options, label }: { value: T | ''; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
+  const id = useId()
+  return (
+    <div className="segments" role="group" aria-label={label}>
+      {options.map(o => (
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+          {o.value === value && <motion.span layoutId={id} className="thumb" transition={{ duration: .28, ease }} />}<span>{o.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** A native dialog, so focus, Escape and screen readers behave; it slides up on phones and fades in on desktops. */
+export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null), { t } = useI18n(), id = useId()
+  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close() }, [])
+  return (
+    <dialog ref={ref} className={wide ? 'sheet wide' : 'sheet'} aria-labelledby={id} onCancel={e => { e.preventDefault(); onClose() }} onMouseDown={e => { if (e.target === ref.current) onClose() }}>
+      <div className="sheet-body">
+        <header><h2 id={id}>{title}</h2><button type="button" className="icon-btn" aria-label={t('close')} onClick={onClose}><X size={20} /></button></header>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+export function Confirm({ title, text, yes, no, onYes, onClose }: { title: string; text: string; yes: string; no: string; onYes: () => Promise<unknown> | void; onClose: () => void }) {
+  const run = useRun()
+  return <Sheet title={title} onClose={onClose}><p className="muted">{text}</p><div className="row end"><Button kind="line" onClick={onClose}>{no}</Button><Button kind="danger" busy={run.busy} onClick={() => run(async () => { await onYes(); onClose() })}>{yes}</Button></div></Sheet>
+}
+
+const ToastContext = createContext<(text: string, bad?: boolean) => void>(() => {})
+export const useToast = () => useContext(ToastContext)
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [list, setList] = useState<{ id: number; text: string; bad?: boolean }[]>([]), n = useRef(0), layer = useRef<HTMLDivElement>(null)
+  const push = useCallback((text: string, bad?: boolean) => {
+    const id = ++n.current
+    setList(l => [...l.slice(-2), { id, text, bad }]); setTimeout(() => setList(l => l.filter(x => x.id !== id)), bad ? 6000 : 3500)
+    // Re-opening puts the layer above any dialog that opened since.
+    const el = layer.current; if (el?.showPopover) { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover() }
+  }, [])
+  return (
+    <ToastContext.Provider value={push}>
+      {children}
+      <div ref={layer} className="toasts" popover="manual" role="status" aria-live="polite">
+        <AnimatePresence>{list.map(x => <motion.div key={x.id} layout className={x.bad ? 'toast bad' : 'toast'} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .22, ease }}>{!x.bad && <Check size={16} />}{x.text}</motion.div>)}</AnimatePresence>
+      </div>
+    </ToastContext.Provider>
+  )
+}
+
+/** Runs an action once at a time and shows its error. */
+export function useRun() {
+  const [busy, setBusy] = useState(false), toast = useToast(), { error } = useI18n()
+  const run = async (fn: () => Promise<unknown>) => { if (busy) return; setBusy(true); try { await fn() } catch (e) { toast(error(e), true) } finally { setBusy(false) } }
+  return Object.assign(run, { busy })
+}
+
+export function Face({ name, photo, size = 44 }: { name: string; photo?: string; size?: number }) {
+  return photo ? <img className="face" src={photo} alt="" width={size} height={size} loading="lazy" /> : <span className="face" style={{ width: size, height: size, fontSize: size * .42 }} aria-hidden="true">{[...name][0]}</span>
+}
+export const Rolling = ({ value }: { value: number }) => (
+  <span className="rolling"><AnimatePresence mode="popLayout" initial={false}><motion.span key={value} initial={{ y: '60%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '-60%', opacity: 0 }} transition={{ duration: .35, ease }}>{value}</motion.span></AnimatePresence></span>
+)

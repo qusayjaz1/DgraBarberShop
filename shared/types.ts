@@ -76,6 +76,8 @@ export interface PublicConfig {
   services: Service[]; barbers: PublicBarber[]
   reviews: Pick<Review, 'id' | 'name' | 'barberId' | 'rating' | 'text' | 'createdAt'>[]
   rating: { average: number; count: number }
+  /** First bookable time per barber, for the shortest service they offer. */
+  nextFree: Record<string, { date: string; start: number } | null>
   photos: Photo[]; queue: QueueSummary; today: string; now: number; needsSetup: boolean; smsOn: boolean
 }
 export interface Slot { start: number; barberIds: string[] }

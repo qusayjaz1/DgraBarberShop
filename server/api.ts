@@ -133,6 +133,14 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     return { date: q.date, start: slot.start, barberId: [...slot.barberIds].sort((a, b) => load(a) - load(b))[0] }
   }
 
+  function nextFree(db: Database, barber: Barber, now: Moment) {
+    const shortest = db.services.filter(s => s.active && (!barber.serviceIds || barber.serviceIds.includes(s.id))).sort((a, b) => a.duration - b.duration)[0]
+    for (let i = 0; shortest && i <= db.settings.daysAhead; i++) {
+      const date = addDays(now.date, i), slot = daySlots(db, { date, serviceIds: [shortest.id], barberId: barber.id, now })[0]
+      if (slot) return { date, start: slot.start }
+    }
+    return null
+  }
   const place = (db: Database, e: QueueEntry): QueuePlace => {
     const line = inLine(db, at(db).date), i = line.findIndex(x => x.id === e.id)
     return { code: e.code, status: e.status, ahead: Math.max(0, i), minutes: i < 0 ? 0 : Math.max(0, queueWaits(db, at(db))[i]), name: e.name }
@@ -150,6 +158,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
         barbers: db.barbers.filter(b => b.active).map(({ id, name, nameAr, specialty, specialtyAr, photo, active, hours, serviceIds }) => ({ id, name, nameAr, specialty, specialtyAr, photo, active, hours, serviceIds })),
         reviews: shown.slice(-12).reverse().map(({ id, name, barberId, rating, text, createdAt }) => ({ id, name, barberId, rating, text, createdAt })),
         rating: { average: shown.length ? Math.round(shown.reduce((n, r) => n + r.rating, 0) / shown.length * 10) / 10 : 0, count: shown.length },
+        nextFree: Object.fromEntries(db.barbers.filter(b => b.active).map(b => [b.id, nextFree(db, b, now)])),
         photos: db.photos, queue: queueSummary(db, now), today: now.date, now: now.minute, needsSetup: !db.ownerPinHash, smsOn: sms.on,
       } satisfies PublicConfig)
     }

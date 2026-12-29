@@ -31,6 +31,10 @@ describe('booking', () => {
     for (const start of [540, 600, 660]) expect((await s.book({ start })).status).toBe(201)
     expect((await s.book({ start: 720 })).body.error).toBe('tooMany')
   })
+  test('config says when each barber is next free', async () => {
+    const s = setup(); await s.book({ date: TODAY, start: 540 })
+    expect((await s.call('GET', 'config')).body.nextFree).toEqual({ b1: { date: TODAY, start: 570 }, b2: { date: TODAY, start: 540 } })
+  })
   test('config never leaks pins, secrets or commission', async () => {
     const s = setup(); await s.owner()
     const text = JSON.stringify((await s.call('GET', 'config')).body)

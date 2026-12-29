@@ -6,7 +6,7 @@ interface Span { start: number; end: number }
 
 export const overlaps = (a: Span, b: Span) => a.start < b.end && b.start < a.end
 
-export function hoursFor(db: Book, barber: Barber, date: string): Span | null {
+export function hoursFor(db: Pick<Database, 'settings'>, barber: Pick<Barber, 'hours'>, date: string): Span | null {
   const shop = db.settings.hours[weekday(date)]
   const own = barber.hours?.[weekday(date)] ?? shop
   if (shop.closed || own.closed) return null

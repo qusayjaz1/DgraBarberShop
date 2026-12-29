@@ -1,0 +1,84 @@
+import type { Booking, Customer, Database, Service } from '../../shared/types.ts'
+import { addDays, shopNow, weekday } from '../../shared/time.ts'
+import { hashPin } from '../../server/auth.ts'
+import { freshDatabase, newId, randomCode } from '../../server/db.ts'
+import { fromTemplate } from '../../server/notify.ts'
+import { DEMO_PIN } from './pin.ts'
+
+export { DEMO_PIN }
+const first = [['Sami', 'سامي'], ['Yazan', 'يزن'], ['Karim', 'كريم'], ['Laith', 'ليث'], ['Tareq', 'طارق'], ['Fadi', 'فادي'], ['Adam', 'آدم'], ['Bilal', 'بلال'], ['Hadi', 'هادي'], ['Rami', 'رامي'], ['Nabil', 'نبيل'], ['Jad', 'جاد'], ['Majd', 'مجد'], ['Anas', 'أنس'], ['Khaled', 'خالد'], ['Mahdi', 'مهدي'], ['Wael', 'وائل'], ['Ziad', 'زياد'], ['Amir', 'أمير'], ['Osama', 'أسامة'], ['Basel', 'باسل'], ['Eyad', 'إياد'], ['Hamza', 'حمزة']]
+const last = [['Khoury', 'خوري'], ['Nasser', 'ناصر'], ['Awad', 'عوض'], ['Hamdan', 'حمدان'], ['Saleh', 'صالح'], ['Mansour', 'منصور'], ['Zidan', 'زيدان'], ['Qasem', 'قاسم'], ['Salman', 'سلمان'], ['Issa', 'عيسى'], ['Haddad', 'حداد'], ['Barakat', 'بركات'], ['Taha', 'طه'], ['Darwish', 'درويش'], ['Younis', 'يونس'], ['Jaber', 'جابر'], ['Sabbagh', 'صباغ'], ['Odeh', 'عودة'], ['Shaheen', 'شاهين'], ['Farah', 'فرح'], ['Najjar', 'نجار'], ['Rizq', 'رزق']]
+const people = Array.from({ length: 340 }, (_, i): [string, string] => { const a = first[i % first.length], b = last[(i + Math.floor(i / 22)) % last.length]; return [`${a[0]} ${b[0]}`, `${a[1]} ${b[1]}`] })
+const notes = ['Mid fade, 1.5 on the sides. Leave the top long.', 'Skin fade from zero. Sharp line at the front.', 'Sensitive skin, no alcohol after the beard.', 'Scissors only on top.', '2 on the sides, square at the neck.']
+
+/** A believable shop with two months behind it. Made-up people, used by `npm run dev` and the demo only. */
+export async function sampleDatabase(now: Date, midday = false): Promise<Database> {
+  const db = freshDatabase(randomCode(48)), s = db.settings
+  let n = 41
+  const rnd = () => (n = (n * 48271) % 2147483647) / 2147483647, pickOne = <T,>(l: readonly T[]) => l[Math.floor(rnd() * l.length)]
+  if (midday) { // the demo shop is always open, wherever the viewer is
+    const shift = ((14 - now.getUTCHours() + 36) % 24) - 12
+    s.timezone = shift === 0 ? 'Etc/GMT' : `Etc/GMT${shift > 0 ? '-' : '+'}${Math.abs(shift)}`
+  }
+  Object.assign(s, { phone: '059 000 0100', whatsapp: '059 000 0100', address: 'Main Street, next to the bakery', addressAr: 'الشارع الرئيسي، بجانب المخبز', mapsUrl: 'https://maps.google.com/?q=barber+shop', instagram: 'fadeline.sample' })
+  db.barbers.push({ ...db.barbers[0], id: 'b3', name: 'Yousef', nameAr: 'يوسف', specialty: 'Beards and hot towel', specialtyAr: 'لحى ومنشفة ساخنة', commission: 45 })
+  db.ownerPinHash = await hashPin(DEMO_PIN); db.ownerPinVersion = 1
+  for (const b of db.barbers) { b.pinHash = await hashPin(DEMO_PIN); b.pinVersion = 1 }
+  const { date: today, minute } = shopNow(now, s.timezone), day = weekday(today)
+  s.hours = s.hours.map((h, i) => ({ ...h, closed: i === (day + 5) % 7, close: i === (day + 6) % 7 ? 1140 : h.close }))
+
+  db.customers = people.map(([en, ar], i): Customer => ({ id: `97259000${1000 + i * 23}`, name: i % 3 ? en : ar, phone: `059 000 ${1000 + i * 23}`, note: i % 3 === 1 ? notes[Math.floor(i / 3) % notes.length] : '', visits: 0, noShows: 0, spent: 0, stamps: 0, firstAt: '', lastAt: '', blocked: false }))
+  const make = (date: string, start: number, barberId: string, c: Customer, items: Service[], over: Partial<Booking> = {}): Booking => {
+    const i = db.customers.indexOf(c)
+    return {
+      id: newId(), code: randomCode(), customerId: c.id, name: c.name, phone: c.phone, lang: i % 3 ? 'en' : 'ar', items: items.map(({ id, name, nameAr, price, duration }) => ({ id, name, nameAr, price, duration })),
+      barberId, date, start, end: start + items.reduce((t, x) => t + x.duration, 0), price: items.reduce((t, x) => t + x.price, 0), status: 'booked', source: rnd() > .3 ? 'online' : 'staff', note: '',
+      createdAt: new Date(now.getTime() - 864e5).toISOString(), reminded: true, reviewed: false, cancelledBy: '', payment: null, ...over,
+    }
+  }
+  const settle = (b: Booking) => {
+    const c = db.customers.find(x => x.id === b.customerId)!, roll = rnd()
+    if (roll < .05) { b.status = 'noshow'; c.noShows++; return }
+    if (roll < .1) { b.status = 'cancelled'; b.cancelledBy = 'customer'; return }
+    b.status = 'done'; b.payment = { amount: b.price, tip: rnd() > .55 ? pickOne([5, 10, 10, 15, 20]) : 0, method: rnd() > .35 ? 'cash' : 'card', free: false }
+    c.visits++; c.spent += b.price; c.stamps = (c.stamps + 1) % (s.loyaltyEvery + 1); c.lastAt = b.date; c.firstAt ||= b.date
+  }
+  for (let back = 64; back >= -9; back--) {
+    const date = addDays(today, -back), hours = s.hours[weekday(date)]
+    if (hours.closed) continue
+    const free = [...db.customers]
+    const rush = weekday(date) === (day + 4) % 7 ? 1.5 : 1
+    for (const barber of db.barbers) {
+      for (let start = hours.open + pickOne([0, 15, 30, 45]); start < hours.close - 60;) {
+        const items = [pickOne([db.services[0], db.services[1], db.services[1], db.services[2], db.services[3]])], length = items[0].duration, hour = start / 60
+        const demand = (hour > 16 ? .82 : hour > 12 ? .55 : .42) * rush * (back < 0 ? Math.max(.12, .75 + back * .09) : 1) * (1 - back * .003)
+        if (rnd() < demand) {
+          const busyNow = back === 0 && start <= minute && start + length > minute
+          if (!(back === 0 && start <= minute && start + length > minute && barber.id === 'b3')) {
+            const b = make(date, start, barber.id, free.splice(Math.floor(rnd() ** 1.5 * free.length), 1)[0], items)
+            if (back > 0 || (back === 0 && start + length <= minute)) settle(b); else if (busyNow) b.status = 'inChair'
+            db.bookings.push(b)
+          }
+        }
+        start += length + pickOne([0, 0, 15])
+      }
+    }
+  }
+  // Ahmad always has someone in the chair right now, and a next client soon.
+  if (!db.bookings.some(b => b.date === today && b.barberId === 'b1' && b.status === 'inChair')) {
+    const start = Math.floor(minute / 15) * 15 - 15
+    db.bookings = db.bookings.filter(b => !(b.date === today && b.barberId === 'b1' && b.start < start + 45 && b.end > start))
+    db.bookings.push(make(today, start, 'b1', db.customers[0], [db.services[1]], { status: 'inChair', note: 'Mid fade' }))
+  }
+  const later = addDays(today, 1), lunch = { start: 780, end: 825 }
+  db.bookings = db.bookings.filter(b => !(b.date === later && b.barberId === 'b2' && b.start < lunch.end && b.end > lunch.start))
+  db.blocks.push({ id: newId(), barberId: 'b2', date: later, ...lunch, reason: 'Lunch' })
+  const waiting = (i: number, mins: number, service: string) => db.queue.push({ id: newId(), code: randomCode(), name: people[i][i % 2], phone: db.customers[i].phone, lang: i % 2 ? 'ar' : 'en', serviceIds: [service], barberId: 'any', date: today, joinedAt: new Date(now.getTime() - mins * 60e3).toISOString(), status: 'waiting' })
+  waiting(7, 14, 'svc1'); waiting(12, 6, 'svc3')
+  const said: [number, string][] = [[5, 'Best blend I have had. In and out in forty minutes.'], [5, 'Booked from the car, chair was ready.'], [4, 'Great with the beard line. A bit busy on the weekend.'], [5, 'قصة نظيفة ودقيقة، وبدون انتظار.']]
+  db.bookings.filter(b => b.status === 'done').slice(-14).filter((_, i) => i % 3 === 0).slice(0, 4).forEach((b, i) => { b.reviewed = true; db.reviews.push({ id: newId(), bookingId: b.id, name: b.name.split(' ')[0], barberId: b.barberId, rating: said[i][0], text: said[i][1], createdAt: b.date + 'T15:00:00Z', status: 'shown' }) })
+  const fresh = db.bookings.filter(b => b.status === 'done').at(-1)!
+  db.reviews.push({ id: newId(), bookingId: fresh.id, name: fresh.name.split(' ')[0], barberId: fresh.barberId, rating: 5, text: 'Asked for a low fade and got exactly that.', createdAt: now.toISOString(), status: 'pending' })
+  db.messages = db.bookings.filter(b => b.status === 'booked').slice(0, 5).map((b, i) => ({ ...fromTemplate(db, i % 2 ? 'reminder' : 'confirm', b, 'https://your-shop.example/my'), id: newId(), to: b.customerId, createdAt: new Date(now.getTime() - i * 47 * 60e3).toISOString(), status: 'notSent' as const })).map(({ customerId: _, ...m }) => m)
+  return db
+}
