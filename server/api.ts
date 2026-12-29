@@ -1,12 +1,14 @@
 import type {
-  Barber, Block, Booking, BookedItem, Customer, CustomerBooking, Database, DayHours, Lang, Loyalty, Message, PayMethod, PublicConfig,
-  QueueEntry, QueuePlace, Service, Session, Settings, StaffState, TemplateKey,
+  Barber, Block, Booking, BookedItem, Customer, CustomerBooking, Cut, Database, DayHours, Expense, GiftCard, Loyalty, Message, PayMethod, Product, PublicConfig,
+  QueueEntry, QueuePlace, Sale, Service, Session, Settings, StaffState, Style, TemplateKey,
 } from '../shared/types.ts'
-import { addDays, isDate, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
-import { barbersFor, busy, daySlots, dayStates, inLine, overlaps, queueSummary, queueWaits } from '../shared/slots.ts'
+import { arts } from '../shared/cuts.ts'
+import { langOf } from '../shared/lang.ts'
+import { addDays, daysBetween, isDate, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
+import { barbersFor, busy, daySlots, dayStates, hoursFor, inLine, overlaps, queueSummary, queueWaits } from '../shared/slots.ts'
 import { buildReport } from '../shared/report.ts'
 import { allowAttempt, hashPin, pinMatches, readToken, signToken } from './auth.ts'
-import { check, HttpError, loadDatabase, newId, randomCode, transact } from './db.ts'
+import { check, HttpError, loadDatabase, newId, randomCode, tidyStyles, transact } from './db.ts'
 import { deliver, fill, fromTemplate, reachable, type Outgoing, type Sms } from './notify.ts'
 import type { Store } from './store.ts'
 
@@ -21,8 +23,13 @@ const str = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(
 const int = (v: unknown, min: number, max: number, fallback: number) => typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback
 /** Names go into text messages, so they must not be able to carry a link. */
 const plainName = (v: unknown) => str(v, 80).replace(/[\s:/\\@]+|\.(?=\S)/g, ' ').trim().slice(0, 60)
-const lang = (v: unknown): Lang => v === 'ar' ? 'ar' : 'en'
-const ids = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))].slice(0, 6) : []
+const payMethod = (v: unknown): PayMethod => v === 'card' || v === 'transfer' ? v : 'cash'
+/** Copies the three language versions of a text. English stays required; the others may be emptied. */
+function applyTexts(x: any, v: any, key: string, max: number, required = false) {
+  if (key in v) x[key] = str(v[key], max) || (required ? x[key] : '')
+  for (const k of [key + 'Ar', key + 'He']) if (k in v) x[k] = str(v[k], max)
+}
+const ids = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))].slice(0, 12) : []
 const webLink = (v: unknown) => { const s = str(v, 400); return /^https?:\/\//i.test(s) ? s : '' }
 
 function cleanHours(v: unknown): DayHours[] | null {
@@ -35,10 +42,7 @@ function cleanHours(v: unknown): DayHours[] | null {
 }
 
 function applySettings(s: Settings, v: Record<string, unknown>) {
-  const texts: [keyof Settings, number][] = [['about', 240], ['aboutAr', 240], ['address', 160], ['addressAr', 160]]
-  for (const [k, max] of texts) if (k in v) (s as any)[k] = str(v[k], max)
-  if ('shopName' in v) s.shopName = str(v.shopName, 40) || s.shopName
-  if ('shopNameAr' in v) s.shopNameAr = str(v.shopNameAr, 40) || s.shopName
+  applyTexts(s, v, 'shopName', 40, true); applyTexts(s, v, 'about', 240); applyTexts(s, v, 'address', 160)
   for (const k of ['phone', 'whatsapp'] as const) if (k in v) s[k] = str(v[k], 24).replace(/[^\d+ ()-]/g, '')
   if ('instagram' in v) s.instagram = str(v.instagram, 60).replace(/^.*instagram\.com\//, '').replace(/[^\w.]/g, '')
   for (const k of ['mapsUrl', 'bookingUrl'] as const) if (k in v) s[k] = webLink(v[k]).replace(/\/+$/, '')
@@ -49,7 +53,7 @@ function applySettings(s: Settings, v: Record<string, unknown>) {
   const numbers: [keyof Settings, number, number][] = [['slotMinutes', 5, 60], ['leadMinutes', 0, 1440], ['daysAhead', 1, 90], ['cancelHours', 0, 72], ['maxActivePerPhone', 1, 20], ['loyaltyEvery', 0, 50], ['remindHours', 1, 48]]
   for (const [k, min, max] of numbers) if (k in v) (s as any)[k] = int(v[k], min, max, s[k] as number)
   for (const k of ['queueOn', 'autoConfirm'] as const) if (typeof v[k] === 'boolean') s[k] = v[k]
-  for (const k of ['templates', 'templatesAr'] as const) {
+  for (const k of ['templates', 'templatesAr', 'templatesHe'] as const) {
     const t = v[k]
     if (t && typeof t === 'object') for (const key of Object.keys(s[k]) as TemplateKey[]) if (key in t) s[k][key] = str((t as any)[key], 500) || s[k][key]
   }
@@ -94,8 +98,34 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   function pickItems(db: Database, serviceIds: string[], staff = false): BookedItem[] {
     const items = serviceIds.map(id => db.services.find(s => s.id === id && (s.active || staff)))
     check(items.length && items.every(Boolean), 400, 'service')
-    return items.map(s => ({ id: s!.id, name: s!.name, nameAr: s!.nameAr, price: s!.price, duration: s!.duration }))
+    return items.map(s => ({ id: s!.id, name: s!.name, nameAr: s!.nameAr, nameHe: s!.nameHe, price: s!.price, duration: s!.duration }))
   }
+  /** The picture the customer pointed at. One that has since gone from the wall never blocks a booking. */
+  function pickCut(db: Database, v: any): Cut | null {
+    const x = db.styles.find(x => x.id === v?.styleId)
+    return x ? { id: x.id, name: x.name, nameAr: x.nameAr, nameHe: x.nameHe, art: x.art, photo: x.photo, fade: ['low', 'mid', 'high'].includes(v.fade) ? v.fade : '' } : null
+  }
+  /** Takes products off the shelf and writes the sale down, or refuses the lot. */
+  function sell(db: Database, lines: unknown, to: Pick<Sale, 'method' | 'barberId' | 'bookingId'>): Sale {
+    const want = new Map<string, number>()
+    for (const l of Array.isArray(lines) ? lines.slice(0, 30) : []) { const id = str(l?.id, 20); want.set(id, (want.get(id) ?? 0) + int(l?.qty, 1, 99, 1)) }
+    check(want.size, 400, 'product')
+    const items = [...want].map(([id, qty]) => {
+      const p = db.products.find(x => x.id === id)
+      check(p, 404, 'product'); check(p.stock >= qty, 409, 'outOfStock')
+      p.stock -= qty
+      return { id, name: p.name, nameAr: p.nameAr, nameHe: p.nameHe, price: p.price, cost: p.cost, qty }
+    })
+    const sale: Sale = { id: newId(), date: at(db).date, createdAt: clock().toISOString(), items, amount: items.reduce((n, i) => n + i.price * i.qty, 0), ...to }
+    db.sales.push(sale)
+    return sale
+  }
+  function unsell(db: Database, sale: Sale) {
+    for (const i of sale.items) { const p = db.products.find(x => x.id === i.id); if (p) p.stock += i.qty }
+    db.sales = db.sales.filter(x => x !== sale)
+  }
+  const giftByCode = (db: Database, v: unknown): GiftCard => { const code = str(v, 20).toUpperCase().replace(/[^A-Z0-9]/g, ''), g = db.giftCards.find(x => x.code === code); check(g, 404, 'giftCode'); return g }
+  const forBarber = (s: Sale): Sale => ({ ...s, items: s.items.map(i => ({ ...i, cost: 0 })) })
   function person(db: Database, v: any, phoneRequired = true) {
     const name = plainName(v.name), customerId = normalizePhone(v.phone, db.settings.countryCode)
     check(name, 400, 'name'); check(customerId || (!phoneRequired && !str(v.phone, 24)), 400, 'phone')
@@ -112,7 +142,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     while (db.bookings.some(b => b.code === code)) code = randomCode()
     const booking: Booking = {
       id: newId(), code, ...p, lang: 'en', note: '', status: 'booked', end: v.start + v.items.reduce((n, i) => n + i.duration, 0),
-      price: v.items.reduce((n, i) => n + i.price, 0), createdAt: clock().toISOString(), reminded: false, reviewed: false, cancelledBy: '', payment: null, ...v,
+      price: v.items.reduce((n, i) => n + i.price, 0), createdAt: clock().toISOString(), reminded: false, reviewed: false, cancelledBy: '', payment: null, cut: null, ...v,
     }
     db.bookings.push(booking)
     return booking
@@ -122,8 +152,9 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     return { every, stamps, free: every > 0 && stamps >= every }
   }
   function customerView(db: Database, b: Booking): CustomerBooking {
-    const now = at(db), { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed } = b
-    return { booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed }, loyalty: loyalty(db, b.customerId), canChange: b.status === 'booked' && minutesUntil(now, b) >= db.settings.cancelHours * 60 }
+    const now = at(db), { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut } = b
+    const party = b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId).sort((x, y) => x.start - y.start).map(x => ({ code: x.code, name: x.name, start: x.start, status: x.status })) : []
+    return { party, booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), canChange: b.status === 'booked' && minutesUntil(now, b) >= db.settings.cancelHours * 60 }
   }
   const minutesUntil = (now: Moment, b: Pick<Booking, 'date' | 'start'>) => (Date.parse(b.date) - Date.parse(now.date)) / 60000 + b.start - now.minute
   function findMine(db: Database, v: any) {
@@ -140,9 +171,9 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   type WaitTo = Parameters<typeof fromTemplate>[2]
 
   /** Resolves "anyone" to the free barber with the fewest bookings that day. */
-  function claim(db: Database, q: { date: unknown; start: unknown; serviceIds: string[]; barberId: string; ignoreId?: string; length?: number }) {
+  function claim(db: Database, q: { date: unknown; start: unknown; serviceIds: string[]; barberId: string; ignore?: string[]; length?: number }) {
     check(isDate(q.date) && typeof q.start === 'number', 400, 'time')
-    const slot = daySlots(db, { date: q.date, serviceIds: q.serviceIds, barberId: q.barberId, now: at(db), ignoreId: q.ignoreId, length: q.length }).find(s => s.start === q.start)
+    const slot = daySlots(db, { date: q.date, serviceIds: q.serviceIds, barberId: q.barberId, now: at(db), ignore: q.ignore, length: q.length }).find(s => s.start === q.start)
     check(slot, 409, 'taken')
     const load = (id: string) => db.bookings.filter(b => b.barberId === id && b.date === q.date && b.status !== 'cancelled').length
     return { date: q.date, start: slot.start, barberId: [...slot.barberIds].sort((a, b) => load(a) - load(b))[0] }
@@ -166,11 +197,13 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   async function publicRoute(req: Request, path: string, url: URL, body: any): Promise<Response | null> {
     const route = `${req.method} ${path}`
     if (route === 'GET config') {
-      const { db } = await loadDatabase(store), now = at(db), { templates: _t, templatesAr: _a, ...settings } = db.settings
+      const { db } = await loadDatabase(store), now = at(db), { templates: _t, templatesAr: _a, templatesHe: _h, ...settings } = db.settings
       const shown = db.reviews.filter(r => r.status === 'shown')
       return json({
         settings, services: db.services.filter(s => s.active),
-        barbers: db.barbers.filter(b => b.active).map(({ id, name, nameAr, specialty, specialtyAr, photo, active, hours, serviceIds }) => ({ id, name, nameAr, specialty, specialtyAr, photo, active, hours, serviceIds })),
+        barbers: db.barbers.filter(b => b.active).map(({ pinHash: _p, pinVersion: _v, commission: _c, ...b }) => b),
+        styles: db.styles.filter(x => x.active && db.services.some(s => s.id === x.serviceId && s.active)),
+        products: db.products.filter(p => p.active).map(({ id, name, nameAr, nameHe, price, photo, stock }) => ({ id, name, nameAr, nameHe, price, photo, inStock: stock > 0 })),
         reviews: shown.slice(-12).reverse().map(({ id, name, barberId, rating, text, createdAt }) => ({ id, name, barberId, rating, text, createdAt })),
         rating: { average: shown.length ? Math.round(shown.reduce((n, r) => n + r.rating, 0) / shown.length * 10) / 10 : 0, count: shown.length },
         nextFree: Object.fromEntries(db.barbers.filter(b => b.active).map(b => [b.id, nextFree(db, b, now)])),
@@ -187,11 +220,21 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     if (route === 'POST bookings') {
       await limit(req, 'write', 40, 3600e3)
       const booking = await commit(url.origin, (db, say) => {
-        const p = person(db, body), items = pickItems(db, ids(body.serviceIds)), known = remember(db, p)!
-        check(!known.blocked, 403, 'blocked')
-        const slot = claim(db, { date: body.date, start: body.start, serviceIds: items.map(i => i.id), barberId: str(body.barberId, 20) || 'any' }), now = at(db)
-        check(db.bookings.filter(b => b.customerId === p.customerId && b.status === 'booked' && b.date >= now.date).length < db.settings.maxActivePerPhone, 409, 'tooMany')
-        const b = newBooking(db, p, { items, ...slot, source: 'online', note: str(body.note, 200), lang: lang(body.lang) })
+        const p = person(db, body), known = remember(db, p)!, guests: any[] = Array.isArray(body.guests) ? body.guests : []
+        check(!known.blocked, 403, 'blocked'); check(guests.length <= 3, 400, 'tooManyPeople')
+        const party = [{ name: p.name, items: pickItems(db, ids(body.serviceIds)), cut: pickCut(db, body) }, ...guests.map(g => {
+          const name = plainName(g?.name)
+          check(name, 400, 'name')
+          return { name, items: pickItems(db, ids(g.serviceIds)), cut: pickCut(db, g) }
+        })]
+        // One unbroken stretch in one chair, so nobody waits for the others. It fits as a whole or not at all.
+        const long = (items: BookedItem[]) => items.reduce((n, i) => n + i.duration, 0), now = at(db)
+        const slot = claim(db, { date: body.date, start: body.start, serviceIds: ids(party.flatMap(x => x.items.map(i => i.id))), barberId: str(body.barberId, 20) || 'any', length: party.reduce((n, x) => n + long(x.items), 0) })
+        const live = db.bookings.filter(b => b.customerId === p.customerId && b.status === 'booked' && b.date >= now.date && !b.series)
+        check(new Set(live.map(b => b.group ?? b.id)).size < db.settings.maxActivePerPhone, 409, 'tooMany')
+        const group = guests.length ? newId() : undefined
+        let start = slot.start
+        const [b] = party.map((x, i) => { const made = newBooking(db, { ...p, name: x.name }, { items: x.items, cut: x.cut, ...slot, start, group, source: 'online', note: i ? '' : str(body.note, 200), lang: langOf(body.lang) }); start = made.end; return made })
         db.waitlist = db.waitlist.filter(w => !(w.date === b.date && normalizePhone(w.phone, db.settings.countryCode) === p.customerId))
         if (db.settings.autoConfirm) say('confirm', b)
         return customerView(db, b)
@@ -214,11 +257,14 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
           return customerView(db, b)
         }
         check(b.status === 'booked', 409, 'notActive'); check(customerView(db, b).canChange, 409, 'tooLate')
-        const oldDate = b.date
-        if (path === 'my/cancel') { b.status = 'cancelled'; b.cancelledBy = 'customer'; say('cancelled', b) }
+        const oldDate = b.date, together = body.everyone && b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId && x.date === b.date && x.status === 'booked').sort((x, y) => x.start - y.start) : [b]
+        if (path === 'my/cancel') { for (const x of together) { x.status = 'cancelled'; x.cancelledBy = 'customer' } say('cancelled', b) }
         else {
-          const length = b.end - b.start, slot = claim(db, { date: body.date, start: body.start, serviceIds: b.items.map(i => i.id), barberId: str(body.barberId, 20) || b.barberId, ignoreId: b.id, length })
-          Object.assign(b, slot, { end: slot.start + length, reminded: false, reminderTries: 0 }); say('moved', b)
+          const long = (x: Booking) => x.end - x.start
+          const slot = claim(db, { date: body.date, start: body.start, serviceIds: ids(together.flatMap(x => x.items.map(i => i.id))), barberId: str(body.barberId, 20) || b.barberId, ignore: together.map(x => x.id), length: together.reduce((n, x) => n + long(x), 0) })
+          let start = slot.start
+          for (const x of together) { const end = start + long(x); Object.assign(x, slot, { start, end, reminded: false, reminderTries: 0 }); start = end }
+          say('moved', together[0])
         }
         chairOpened(db, oldDate, say)
         return customerView(db, b)
@@ -230,7 +276,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
         const p = person(db, body), items = pickItems(db, ids(body.serviceIds))
         check(isDate(body.date) && body.date >= at(db).date, 400, 'time')
         db.waitlist = db.waitlist.filter(w => !(w.date === body.date && normalizePhone(w.phone, db.settings.countryCode) === p.customerId))
-        db.waitlist.push({ id: newId(), name: p.name, phone: p.phone, lang: lang(body.lang), serviceIds: items.map(i => i.id), barberId: str(body.barberId, 20) || 'any', date: body.date, createdAt: clock().toISOString(), status: 'waiting' })
+        db.waitlist.push({ id: newId(), name: p.name, phone: p.phone, lang: langOf(body.lang), serviceIds: items.map(i => i.id), barberId: str(body.barberId, 20) || 'any', date: body.date, createdAt: clock().toISOString(), status: 'waiting' })
         return { ok: true }
       }), 201)
     }
@@ -263,7 +309,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     check(!p.customerId || !inLine(db, today).some(e => normalizePhone(e.phone, db.settings.countryCode) === p.customerId), 409, 'inQueue')
     const barberId = str(v.barberId, 20) || 'any'
     check(barbersFor(db, barberId, items.map(i => i.id)).length, 409, 'service')
-    const e: QueueEntry = { id: newId(), code: randomCode(), name: p.name, phone: p.phone, lang: lang(v.lang), serviceIds: items.map(i => i.id), barberId, date: today, joinedAt: clock().toISOString(), status: 'waiting' }
+    const e: QueueEntry = { id: newId(), code: randomCode(), name: p.name, phone: p.phone, lang: langOf(v.lang), serviceIds: items.map(i => i.id), barberId, date: today, joinedAt: clock().toISOString(), status: 'waiting' }
     db.queue.push(e)
     return e
   }
@@ -310,9 +356,13 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     if (route === 'GET staff/report') {
       const from = url.searchParams.get('from'), to = url.searchParams.get('to')
       check(isDate(from) && isDate(to) && from <= to && to <= addDays(from, 370), 400, 'time')
-      const list = [...first.db.bookings], start = addDays(from, -(1 + (Date.parse(to) - Date.parse(from)) / 864e5))
-      for (const key of await store.list('archive/')) if (key.slice(8) >= start.slice(0, 7) && key.slice(8) <= to.slice(0, 7)) list.push(...(await store.get<Booking[]>(key))!.value)
-      return json(buildReport(list.filter(b => mine(b.barberId)), first.db.barbers.filter(b => mine(b.id)), from, to))
+      const list = [...first.db.bookings], sales = [...first.db.sales], start = addDays(from, -(1 + daysBetween(from, to)))
+      const within = (key: string) => key.slice(-7) >= start.slice(0, 7) && key.slice(-7) <= to.slice(0, 7)
+      for (const key of await store.list('archive/')) if (within(key)) list.push(...(await store.get<Booking[]>(key))!.value)
+      for (const key of await store.list('sales/')) if (within(key)) sales.push(...(await store.get<Sale[]>(key))!.value)
+      return json(buildReport(list.filter(b => mine(b.barberId)), first.db.barbers.filter(b => mine(b.id)), from, to, {
+        sales: sales.filter(x => mine(x.barberId)), giftCards: owner ? first.db.giftCards : [], expenses: owner ? first.db.expenses : [],
+      }, owner))
     }
     const history = path.match(/^staff\/customers\/([\w-]+)$/)
     if (history && req.method === 'GET') return json(first.db.bookings.filter(b => b.customerId === history[1] && mine(b.barberId)).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start)))
@@ -328,13 +378,17 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     if (route === 'POST staff/bookings') return json(await commit(url.origin, (db, say) => {
       const p = person(db, body, false), items = pickItems(db, ids(body.serviceIds), true), barberId = owner ? str(body.barberId, 20) : session.barberId
       check(db.barbers.some(b => b.id === barberId && b.active), 400, 'barber'); check(isDate(body.date), 400, 'time')
-      const start = int(body.start, 0, 1435, -1), length = items.reduce((n, i) => n + i.duration, 0)
+      const start = int(body.start, 0, 1435, -1), length = items.reduce((n, i) => n + i.duration, 0), barber = db.barbers.find(b => b.id === barberId)!
       check(start >= 0, 400, 'time')
-      check(!busy(db, barberId, body.date).some(t => overlaps(t, { start, end: start + length })), 409, 'taken')
+      const free = (date: string) => !busy(db, barberId, date).some(t => overlaps(t, { start, end: start + length }))
+      check(free(body.date), 409, 'taken')
       remember(db, p)
-      const b = newBooking(db, p, { items, barberId, date: body.date, start, source: 'staff', note: str(body.note, 200), lang: lang(body.lang) })
+      const weeks = int(body.repeat?.weeks, 1, 8, 1), times = body.repeat ? int(body.repeat.times, 2, 26, 2) : 1, series = times > 1 ? newId() : undefined, skipped: string[] = []
+      const add = (date: string) => newBooking(db, p, { items, cut: pickCut(db, body), barberId, date, start, series, source: 'staff', note: str(body.note, 200), lang: langOf(body.lang) })
+      const b = add(body.date)
+      for (let i = 1; i < times; i++) { const date = addDays(body.date, i * weeks * 7); if (hoursFor(db, barber, date) && free(date)) add(date); else skipped.push(date) }
       if (p.customerId && body.notify) say('confirm', b)
-      return { booking: b }
+      return { booking: b, skipped }
     }), 201)
 
     const one = path.match(/^staff\/bookings\/(\w+)$/)
@@ -349,16 +403,17 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       check(isDate(body.date), 400, 'time')
       const start = int(body.start, 0, 1439, 0), end = int(body.end, 1, 1440, 1440)
       check(end > start, 400, 'hours')
-      const block: Block = { id: newId(), barberId: owner ? str(body.barberId, 20) : session.barberId, date: body.date, start, end, reason: str(body.reason, 60) }
-      check(!block.barberId || db.barbers.some(b => b.id === block.barberId), 400, 'barber')
-      db.blocks.push(block)
-      return { block, affected: db.bookings.filter(b => b.status === 'booked' && b.date === block.date && (!block.barberId || b.barberId === block.barberId) && overlaps(b, block)).length }
+      const days = isDate(body.until) ? daysBetween(body.date, body.until) + 1 : 1, barberId = owner ? str(body.barberId, 20) : session.barberId
+      check(days > 0, 400, 'time'); check(days <= 31, 400, 'tooLong'); check(!barberId || db.barbers.some(b => b.id === barberId), 400, 'barber')
+      const range = days > 1 ? newId() : undefined, blocks = Array.from({ length: days }, (_, i): Block => ({ id: newId(), barberId, date: addDays(body.date, i), start, end, reason: str(body.reason, 60), range }))
+      db.blocks.push(...blocks)
+      return { block: blocks[0], affected: db.bookings.filter(b => b.status === 'booked' && (!barberId || b.barberId === barberId) && blocks.some(x => x.date === b.date && overlaps(b, x))).length }
     }), 201)
     const block = path.match(/^staff\/blocks\/(\w+)$/)
     if (block && req.method === 'DELETE') return json(await commit(url.origin, (db, say) => {
-      const found = db.blocks.find(b => b.id === block[1] && mine(b.barberId))
-      check(found, 404, 'notFound')
-      db.blocks = db.blocks.filter(b => b !== found); chairOpened(db, found.date, say)
+      const found = db.blocks.filter(b => (b.id === block[1] || b.range === block[1]) && mine(b.barberId)) // a day, or a whole time off
+      check(found.length, 404, 'notFound')
+      db.blocks = db.blocks.filter(b => !found.includes(b)); for (const b of found) chairOpened(db, b.date, say)
       return { ok: true }
     }))
 
@@ -378,6 +433,29 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       return { booking: newBooking(db, { name: e.name, phone: e.phone, customerId }, { items: pickItems(db, e.serviceIds, true), barberId, date: now.date, start: now.minute, source: 'queue', status: 'inChair', lang: e.lang }) }
     }))
 
+    if (route === 'POST staff/sales') return json(await transact(store, db => {
+      const sale = sell(db, body.products, { method: payMethod(body.method), barberId: owner ? '' : session.barberId, bookingId: '' })
+      return { sale: owner ? sale : forBarber(sale) }
+    }), 201)
+    const sale = path.match(/^staff\/sales\/(\w+)$/)
+    if (sale && req.method === 'DELETE') return json(await transact(store, db => {
+      const x = db.sales.find(x => x.id === sale[1] && mine(x.barberId))
+      check(x, 404, 'notFound'); check(!x.bookingId, 409, 'undoVisit')
+      unsell(db, x)
+      return { ok: true }
+    }))
+    if (route === 'POST staff/gifts') return json(await transact(store, db => {
+      const amount = int(body.amount, 0, 100000, 0)
+      check(amount > 0, 400, 'amount')
+      let code = randomCode(8)
+      while (db.giftCards.some(g => g.code === code)) code = randomCode(8)
+      const card: GiftCard = { id: newId(), code, amount, balance: amount, name: plainName(body.name), method: payMethod(body.method), date: at(db).date, createdAt: clock().toISOString() }
+      db.giftCards.push(card)
+      return { card }
+    }), 201)
+    const gift = path.match(/^staff\/gifts\/([\w-]+)$/)
+    if (gift && req.method === 'GET') { const { code, amount, balance, name } = giftByCode(first.db, gift[1]); return json({ code, amount, balance, name }) }
+
     if (route === 'POST staff/message') return json(await commit(url.origin, (db, _say, raw) => {
       const b = db.bookings.find(x => x.id === body.bookingId && mine(x.barberId)), c = b ?? (owner ? db.customers.find(x => x.id === body.customerId) : undefined), text = str(body.text, 500)
       check(c, 404, 'notFound'); check(text, 400, 'text')
@@ -394,9 +472,12 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     if (action === 'note') { b.note = str(v.note, 200); return }
     if (action === 'undo') {
       check(b.status === 'inChair' || b.status === 'done' || b.status === 'noshow', 409, 'notActive')
-      if (b.status !== 'inChair') check(!busy(db, b.barberId, b.date, { ignoreId: b.id }).some(t => overlaps(t, b)), 409, 'taken')
+      if (b.status !== 'inChair') check(!busy(db, b.barberId, b.date, { ignore: [b.id] }).some(t => overlaps(t, b)), 409, 'taken')
       if (b.status === 'done' && c && b.payment) { c.visits--; c.spent -= b.payment.amount; c.stamps = Math.max(0, c.stamps + (b.payment.free ? b.payment.stamps ?? every : -1)) }
       if (b.status === 'noshow' && c) c.noShows--
+      const g = b.payment?.gift && db.giftCards.find(x => x.code === b.payment!.gift!.code)
+      if (g) g.balance += b.payment!.gift!.amount
+      for (const x of db.sales.filter(x => x.bookingId === b.id)) unsell(db, x)
       b.status = 'booked'; b.payment = null
       return
     }
@@ -408,9 +489,15 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     }
     check(b.status === 'booked' || b.status === 'inChair', 409, 'notActive')
     if (action === 'finish') {
-      const free = !!v.payment?.free, method: PayMethod = ['cash', 'card', 'transfer'].includes(v.payment?.method) ? v.payment.method : 'cash'
+      const free = !!v.payment?.free, method = payMethod(v.payment?.method)
       check(!free || (c && every > 0 && c.stamps >= every), 409, 'noFreeCut')
       b.payment = { amount: free ? 0 : int(v.payment?.amount, 0, 100000, b.price), tip: int(v.payment?.tip, 0, 100000, 0), method, free, ...(free ? { stamps: every } : {}) }
+      if (v.payment?.giftCode && b.payment.amount) {
+        const g = giftByCode(db, v.payment.giftCode), amount = Math.min(g.balance, b.payment.amount)
+        check(amount > 0, 409, 'giftCode')
+        g.balance -= amount; b.payment.gift = { code: g.code, amount }
+      }
+      if (Array.isArray(v.products) && v.products.length) sell(db, v.products, { method, barberId: b.barberId, bookingId: b.id })
       b.status = 'done'
       if (c) { c.visits++; c.spent += b.payment.amount; c.stamps += free ? -every : 1; c.lastAt = b.date }
       return
@@ -418,11 +505,14 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     check(b.status === 'booked', 409, 'notActive')
     const oldDate = b.date
     if (action === 'noshow') { b.status = 'noshow'; if (c) c.noShows++ }
-    else if (action === 'cancel') { b.status = 'cancelled'; b.cancelledBy = 'staff'; if (b.customerId) say('cancelled', b) }
+    else if (action === 'cancel') {
+      b.status = 'cancelled'; b.cancelledBy = 'staff'; if (b.customerId) say('cancelled', b)
+      if (v.later && b.series) for (const x of db.bookings.filter(x => x.series === b.series && x.date > b.date && x.status === 'booked')) { x.status = 'cancelled'; x.cancelledBy = 'staff'; chairOpened(db, x.date, say) }
+    }
     else if (action === 'move') {
       const barberId = owner ? str(v.barberId, 20) || b.barberId : b.barberId, start = int(v.start, 0, 1435, -1), end = start + b.end - b.start
       check(isDate(v.date) && start >= 0, 400, 'time'); check(db.barbers.some(x => x.id === barberId && x.active), 400, 'barber')
-      check(!busy(db, barberId, v.date, { ignoreId: b.id }).some(t => overlaps(t, { start, end })), 409, 'taken')
+      check(!busy(db, barberId, v.date, { ignore: [b.id] }).some(t => overlaps(t, { start, end })), 409, 'taken')
       Object.assign(b, { barberId, date: v.date, start, end, reminded: false, reminderTries: 0 }); if (b.customerId) say('moved', b)
     } else check(false, 400, 'action')
     chairOpened(db, oldDate, say)
@@ -443,11 +533,13 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       customers: owner ? db.customers : db.customers.filter(c => people.has(c.id)).map(c => ({ ...c, spent: 0 })), // takings stay with the owner
       reviews: owner ? db.reviews : db.reviews.filter(r => r.barberId === session.barberId && r.status === 'shown'),
       messages: owner ? db.messages : [], photos: db.photos, today: now.date, now: now.minute, smsOn: sms.on,
+      styles: db.styles, products: owner ? db.products : db.products.map(p => ({ ...p, cost: 0 })), sales: db.sales.filter(x => x.date >= since && (owner || x.barberId === session.barberId)).map(x => owner ? x : forBarber(x)),
+      giftCards: owner ? db.giftCards : [], expenses: owner ? db.expenses.filter(e => e.date >= addDays(now.date, -100)) : [],
     }
   }
 
   async function ownerRoute(req: Request, path: string, url: URL, body: any, token: string): Promise<Response> {
-    const route = `${req.method} ${path}`, one = path.match(/^owner\/(services|barbers|reviews|photos|customers)\/(\w+)$/)
+    const route = `${req.method} ${path}`, one = path.match(/^owner\/(services|barbers|reviews|photos|customers|styles|products|expenses|gifts)\/([\w-]+)$/)
     /** Re-checks the owner inside the write, so a session that was just revoked cannot slip one more change in. */
     const change = <T>(fn: (db: Database) => T | Promise<T>) => transact(store, async db => { check((await readToken(db, token, clock()))?.role === 'owner', 401, 'signIn'); return fn(db) })
 
@@ -483,19 +575,55 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       const image = ownImage(body.image); check(image, 400, 'image'); check(db.photos.length < 40, 409, 'tooManyPhotos')
       const p = { id: newId(), image, barberId: str(body.barberId, 20), createdAt: clock().toISOString() }; db.photos.unshift(p); return p
     }), 201)
+    if (route === 'POST owner/expenses') return json(await change(db => {
+      const e: Expense = { id: newId(), date: body.date, amount: int(body.amount, 0, 1_000_000, 0), label: str(body.label, 60) }
+      check(isDate(e.date), 400, 'time'); check(e.amount > 0, 400, 'amount'); check(e.label, 400, 'name')
+      db.expenses.push(e)
+      return e
+    }), 201)
     check(one, 404, 'notFound')
     const [, kind, id] = one
+    const drop = (list: 'expenses' | 'products' | 'styles') => change(db => { check(db[list].some(x => x.id === id), 404, 'notFound'); (db as any)[list] = db[list].filter(x => x.id !== id); return { ok: true } })
+    if (req.method === 'DELETE' && (kind === 'expenses' || kind === 'products' || kind === 'styles')) return json(await drop(kind))
+    if (kind === 'gifts' && req.method === 'DELETE') return json(await change(db => {
+      const g = db.giftCards.find(x => x.id === id)
+      check(g, 404, 'notFound'); check(g.balance === g.amount && !db.bookings.some(b => b.payment?.gift?.code === g.code), 409, 'giftUsed')
+      db.giftCards = db.giftCards.filter(x => x !== g)
+      return { ok: true }
+    }))
+    if (kind === 'products' && req.method === 'PUT') return json(await change(db => {
+      let p = db.products.find(x => x.id === id)
+      if (!p) { check(id === 'new', 404, 'notFound'); check(str(body.name, 60), 400, 'name'); check(db.products.length < 100, 409, 'tooManyPhotos'); db.products.push(p = { id: newId(), name: '', nameAr: '', nameHe: '', price: 0, cost: 0, stock: 0, lowAt: 2, photo: '', active: true } satisfies Product) }
+      applyTexts(p, body, 'name', 60, true)
+      p.price = int(body.price, 0, 100000, p.price); p.cost = int(body.cost, 0, 100000, p.cost); p.lowAt = int(body.lowAt, 0, 1000, p.lowAt)
+      // Added to what is there now, so a sale made while the form was open is not lost.
+      p.stock = 'addStock' in body ? Math.max(0, p.stock + int(body.addStock, -100000, 100000, 0)) : int(body.stock, 0, 100000, p.stock)
+      if ('photo' in body) p.photo = ownImage(body.photo)
+      if (typeof body.active === 'boolean') p.active = body.active
+      return p
+    }))
+    if (kind === 'styles' && req.method === 'PUT') return json(await change(db => {
+      if ('serviceId' in body) check(db.services.some(s => s.id === body.serviceId), 400, 'service')
+      let x = db.styles.find(x => x.id === id)
+      if (!x) { check(id === 'new', 404, 'notFound'); check(str(body.name, 40), 400, 'name'); check(db.styles.length < 40, 409, 'tooManyPhotos'); db.styles.push(x = { id: newId(), name: '', nameAr: '', nameHe: '', art: 'fade', photo: '', serviceId: db.services[0].id, active: true } satisfies Style) }
+      applyTexts(x, body, 'name', 40, true)
+      if (arts.includes(body.art)) x.art = body.art
+      if ('photo' in body) x.photo = ownImage(body.photo)
+      if ('serviceId' in body) x.serviceId = body.serviceId
+      if (typeof body.active === 'boolean') x.active = body.active
+      if ('position' in body) { const rest = db.styles.filter(y => y !== x); rest.splice(int(body.position, 0, rest.length, rest.length), 0, x); db.styles = rest }
+      return x
+    }))
 
     if (kind === 'services' && req.method === 'PUT') return json(await change(db => {
       let s = db.services.find(x => x.id === id)
-      if (!s) { check(id === 'new', 404, 'notFound'); check(str(body.name, 60), 400, 'name'); db.services.push(s = { id: newId(), name: '', nameAr: '', duration: 30, price: 0, active: true } satisfies Service) }
-      if ('name' in body) s.name = str(body.name, 60) || s.name
-      if ('nameAr' in body || !s.nameAr) s.nameAr = str(body.nameAr, 60) || s.name
+      if (!s) { check(id === 'new', 404, 'notFound'); check(str(body.name, 60), 400, 'name'); db.services.push(s = { id: newId(), name: '', nameAr: '', nameHe: '', duration: 30, price: 0, active: true } satisfies Service) }
+      applyTexts(s, body, 'name', 60, true)
       s.duration = int(body.duration, 5, 480, s.duration); s.price = int(body.price, 0, 100000, s.price)
       if (typeof body.active === 'boolean') s.active = body.active
       return s
     }))
-    if (kind === 'services' && req.method === 'DELETE') return json(await change(db => { check(db.services.length > 1, 409, 'lastOne'); db.services = db.services.filter(s => s.id !== id); return { ok: true } }))
+    if (kind === 'services' && req.method === 'DELETE') return json(await change(db => { check(db.services.length > 1, 409, 'lastOne'); db.services = db.services.filter(s => s.id !== id); tidyStyles(db); return { ok: true } }))
 
     if (kind === 'barbers' && req.method === 'PUT') {
       const pin = str(body.pin, 20)
@@ -503,10 +631,8 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       const hash = pin ? await hashPin(pin) : ''
       return json(await change(db => {
         let b = db.barbers.find(x => x.id === id)
-        if (!b) { check(id === 'new', 404, 'notFound'); check(str(body.name, 40), 400, 'name'); db.barbers.push(b = { id: newId(), name: '', nameAr: '', specialty: '', specialtyAr: '', photo: '', active: true, commission: 50, hours: null, serviceIds: null, pinHash: '', pinVersion: 0 }) }
-        if ('name' in body) b.name = str(body.name, 40) || b.name
-        if ('nameAr' in body || !b.nameAr) b.nameAr = str(body.nameAr, 40) || b.name
-        for (const k of ['specialty', 'specialtyAr'] as const) if (k in body) b[k] = str(body[k], 60)
+        if (!b) { check(id === 'new', 404, 'notFound'); check(str(body.name, 40), 400, 'name'); db.barbers.push(b = { id: newId(), name: '', nameAr: '', nameHe: '', specialty: '', specialtyAr: '', specialtyHe: '', photo: '', active: true, commission: 50, hours: null, serviceIds: null, pinHash: '', pinVersion: 0 }) }
+        applyTexts(b, body, 'name', 40, true); applyTexts(b, body, 'specialty', 60)
         if ('photo' in body) b.photo = ownImage(body.photo)
         b.commission = int(body.commission, 0, 100, b.commission)
         if ('hours' in body) b.hours = cleanHours(body.hours)
@@ -579,19 +705,27 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
         const now = at(db)
         for (const b of db.bookings) {
           const left = minutesUntil(now, b)
-          if (b.status === 'booked' && !b.reminded && b.customerId && left > 0 && left <= db.settings.remindHours * 60) { b.reminded = true; b.reminderTries = (b.reminderTries ?? 0) + 1; say('reminder', b) }
+          if (b.status !== 'booked' || b.reminded || !b.customerId || left <= 0 || left > db.settings.remindHours * 60) continue
+          b.reminded = true
+          // People who come together share a phone, so one reminder is enough.
+          if (b.group && db.bookings.some(x => x !== b && x.group === b.group && x.date === b.date && x.reminded && x.status === 'booked' && Math.abs(x.start - b.start) <= 240)) continue
+          b.reminderTries = (b.reminderTries ?? 0) + 1; say('reminder', b)
         }
         db.queue = db.queue.filter(e => e.date === now.date); db.waitlist = db.waitlist.filter(w => w.date >= now.date)
       })
-      const { db } = await loadDatabase(store), edge = addDays(at(db).date, -KEEP_DAYS), old = db.bookings.filter(b => b.date < edge)
-      for (const month of new Set(old.map(b => b.date.slice(0, 7)))) {
-        const key = 'archive/' + month, moving = old.filter(b => b.date.startsWith(month))
-        for (let saved = false; !saved;) {
-          const found = await store.get<Booking[]>(key), have = found?.value ?? []
-          saved = await store.set(key, [...have, ...moving.filter(b => !have.some(h => h.id === b.id))], found?.etag ?? null)
+      const { db } = await loadDatabase(store), edge = addDays(at(db).date, -KEEP_DAYS)
+      const move = async <T extends { id: string; date: string }>(folder: string, old: T[]) => {
+        for (const month of new Set(old.map(b => b.date.slice(0, 7)))) {
+          const key = folder + month, moving = old.filter(b => b.date.startsWith(month))
+          for (let saved = false; !saved;) {
+            const found = await store.get<T[]>(key), have = found?.value ?? []
+            saved = await store.set(key, [...have, ...moving.filter(b => !have.some(h => h.id === b.id))], found?.etag ?? null)
+          }
         }
+        return new Set(old.map(b => b.id))
       }
-      if (old.length) { const gone = new Set(old.map(b => b.id)); await transact(store, d => { d.bookings = d.bookings.filter(b => !gone.has(b.id)); d.blocks = d.blocks.filter(b => b.date >= edge) }) }
+      const visits = await move('archive/', db.bookings.filter(b => b.date < edge)), sales = await move('sales/', db.sales.filter(b => b.date < edge))
+      if (visits.size || sales.size) await transact(store, d => { d.bookings = d.bookings.filter(b => !visits.has(b.id)); d.sales = d.sales.filter(b => !sales.has(b.id)); d.blocks = d.blocks.filter(b => b.date >= edge) })
       for (const key of (await store.list('rate/')).slice(0, 60)) {
         const found = await store.get<{ until: number }>(key)
         if (found && found.value.until < clock().getTime()) await store.delete(key)

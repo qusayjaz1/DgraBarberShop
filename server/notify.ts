@@ -1,4 +1,5 @@
 import type { Booking, Database, Lang, Message, TemplateKey } from '../shared/types.ts'
+import { langs, say } from '../shared/lang.ts'
 import { formatDate, hhmm } from '../shared/time.ts'
 import { newId } from './db.ts'
 
@@ -35,17 +36,19 @@ export interface Outgoing { customerId: string; name: string; kind: Message['kin
 type Facts = Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items' | 'code' | 'id'>> & { name: string; lang: Lang }
 
 export function fill(db: Database, template: string, f: Facts, link: string) {
-  const ar = f.lang === 'ar', barber = db.barbers.find(b => b.id === f.barberId)
+  const barber = db.barbers.find(b => b.id === f.barberId)
   const values: Record<string, string> = {
-    shop: ar ? db.settings.shopNameAr : db.settings.shopName, name: f.name, link,
+    shop: say(db.settings, 'shopName', f.lang), name: f.name, link,
     date: f.date ? formatDate(f.date, f.lang) : '', time: f.start === undefined ? '' : hhmm(f.start),
-    barber: (ar ? barber?.nameAr : barber?.name) ?? '', service: (f.items ?? []).map(i => ar ? i.nameAr : i.name).join(' + '), code: f.code ?? '',
+    barber: say(barber, 'name', f.lang), service: (f.items ?? []).map(i => say(i, 'name', f.lang)).join(' + '), code: f.code ?? '',
   }
   return template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '')
 }
 
+const templates = (db: Database, lang: Lang) => db.settings[`templates${langs.find(l => l.id === lang)!.suffix}`]
+
 export function fromTemplate(db: Database, kind: TemplateKey, f: Facts & { customerId: string }, link: string): Outgoing {
-  return { customerId: f.customerId, name: f.name, kind, bookingId: f.id, text: fill(db, (f.lang === 'ar' ? db.settings.templatesAr : db.settings.templates)[kind], f, link) }
+  return { customerId: f.customerId, name: f.name, kind, bookingId: f.id, text: fill(db, templates(db, f.lang)[kind] || db.settings.templates[kind], f, link) }
 }
 
 /** Palestinian and Israeli mobiles share one calling area, so a shop with either code reaches both. */

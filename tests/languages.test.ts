@@ -1,0 +1,45 @@
+import { describe, expect, test } from 'vitest'
+import type { Database } from '../shared/types.ts'
+import { say } from '../shared/lang.ts'
+import { formatDate } from '../shared/time.ts'
+import { MemoryStore } from '../server/store.ts'
+import { freshDatabase, loadDatabase } from '../server/db.ts'
+import { setup, TOMORROW } from './helpers.ts'
+
+describe('three languages', () => {
+  test('a missing translation falls back to English, never to a blank', () => {
+    const x = { name: 'Skin fade', nameAr: 'سكين فيد', nameHe: '' }
+    expect([say(x, 'name', 'en'), say(x, 'name', 'ar'), say(x, 'name', 'he')]).toEqual(['Skin fade', 'سكين فيد', 'Skin fade'])
+  })
+  test('dates read in the right language with the same digits', () => {
+    expect(formatDate(TOMORROW, 'he')).toMatch(/רביעי.*7.*ינואר/); expect(formatDate(TOMORROW, 'ar')).toMatch(/7/)
+  })
+  test('a Hebrew booking gets a Hebrew message with the Hebrew names', async () => {
+    const s = setup({ smsOn: true }); await s.book({ lang: 'he' })
+    expect(s.sent[0].text).toMatch(/[\u0590-\u05ff]/); expect(s.sent[0].text).toContain('אחמד'); expect(s.sent[0].text).not.toMatch(/[\u0600-\u06ff]/)
+  })
+  test('an unknown language becomes English', async () => {
+    const s = setup({ smsOn: true }); await s.book({ lang: 'xx' })
+    expect(s.sent[0].text).toContain('Ahmad')
+  })
+  test('the owner can save all three names, and a new service starts from the English one', async () => {
+    const s = setup(), o = await s.owner()
+    const saved = (await s.call('PUT', 'owner/services/new', { name: 'Hot towel', nameHe: 'מגבת חמה', duration: 20, price: 30 }, o)).body
+    expect(saved).toMatchObject({ name: 'Hot towel', nameAr: '', nameHe: 'מגבת חמה' })
+    expect((await s.call('PUT', 'owner/settings', { shopNameHe: 'המספרה', addressHe: 'רחוב ראשי' }, o)).body).toMatchObject({ shopNameHe: 'המספרה', addressHe: 'רחוב ראשי' })
+  })
+  test('data saved by the previous version opens with the new parts filled in', async () => {
+    const old: any = freshDatabase('x'.repeat(48))
+    old.version = 3
+    for (const k of ['styles', 'products', 'sales', 'giftCards', 'expenses']) delete old[k]
+    for (const k of ['shopNameHe', 'aboutHe', 'addressHe', 'templatesHe']) delete old.settings[k]
+    for (const x of [...old.services, ...old.barbers]) delete x.nameHe
+    old.settings.shopName = 'Corner Cuts'; old.services[0].name = 'Boys cut'
+    const store = new MemoryStore([['db', JSON.stringify(old)]]), { db } = await loadDatabase(store)
+    expect(db.version).toBe(4); expect(db.settings.shopName).toBe('Corner Cuts'); expect(db.settings.templatesHe.confirm).toContain('{code}')
+    expect(db.styles.length).toBeGreaterThan(5); expect(db.products).toEqual([]); expect(db.services[0].nameHe).toBe('')
+    expect(db.styles.every(x => db.services.some(v => v.id === x.serviceId))).toBe(true)
+    const s = setup(); await s.store.set('db', old satisfies Database, null)
+    expect((await s.call('GET', 'config')).status).toBe(200); expect((await s.book()).status).toBe(201)
+  })
+})

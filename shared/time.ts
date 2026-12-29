@@ -1,3 +1,5 @@
+import type { Lang } from './types.ts'
+
 export interface Moment { date: string; minute: number }
 
 export function shopNow(now: Date, timezone: string): Moment {
@@ -25,6 +27,6 @@ export function normalizePhone(raw: string, countryCode: string): string {
   return d.length >= 9 && d.length <= 15 ? d : ''
 }
 
-const locale = (lang: 'en' | 'ar') => lang === 'ar' ? 'ar-PS-u-nu-latn' : 'en-GB'
-export const formatDate = (date: string, lang: 'en' | 'ar', opts: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) =>
+const locale = (lang: Lang) => ({ en: 'en-GB', ar: 'ar-PS-u-nu-latn', he: 'he-IL' })[lang]
+export const formatDate = (date: string, lang: Lang, opts: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) =>
   new Intl.DateTimeFormat(locale(lang), { ...opts, timeZone: 'UTC' }).format(utc(date))

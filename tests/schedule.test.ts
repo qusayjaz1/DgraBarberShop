@@ -9,7 +9,7 @@ const at = (date: string, minute: number) => ({ date, minute })
 const booking = (over: Partial<Booking>): Booking => ({
   id: 'x', code: 'X', customerId: 'c', name: 'A', phone: '1', lang: 'en', items: [], barberId: 'b1', date: '2026-01-07',
   start: 600, end: 630, price: 0, status: 'booked', source: 'online', note: '', createdAt: '', reminded: false, reviewed: false,
-  cancelledBy: '', payment: null, ...over,
+  cancelledBy: '', payment: null, cut: null, ...over,
 })
 
 describe('time', () => {

@@ -15,10 +15,10 @@ export function hoursFor(db: Pick<Database, 'settings'>, barber: Pick<Barber, 'h
 }
 
 /** What already occupies a barber: live bookings and blocked time. A finished visit gives its spare minutes back. */
-export function busy(db: Book, barberId: string, date: string, opts: { ignoreId?: string; bookings?: boolean } = {}): Span[] {
+export function busy(db: Book, barberId: string, date: string, opts: { ignore?: string[]; bookings?: boolean } = {}): Span[] {
   const blocks = db.blocks.filter(b => b.date === date && (!b.barberId || b.barberId === barberId))
   if (opts.bookings === false) return blocks
-  return [...blocks, ...db.bookings.filter(b => b.date === date && b.barberId === barberId && b.id !== opts.ignoreId && (b.status === 'booked' || b.status === 'inChair'))]
+  return [...blocks, ...db.bookings.filter(b => b.date === date && b.barberId === barberId && !opts.ignore?.includes(b.id) && (b.status === 'booked' || b.status === 'inChair'))]
 }
 
 export const totalMinutes = (db: Book, serviceIds: string[]) => serviceIds.reduce((n, id) => n + (db.services.find(s => s.id === id)?.duration ?? 0), 0)
@@ -27,7 +27,7 @@ export function barbersFor(db: Book, barberId: string, serviceIds: string[]): Ba
   return db.barbers.filter(b => b.active && (barberId === 'any' || !barberId || b.id === barberId) && (!b.serviceIds || serviceIds.every(s => b.serviceIds!.includes(s) || !db.services.some(x => x.id === s))))
 }
 
-export interface SlotQuery { date: string; serviceIds: string[]; barberId: string; now: Moment; ignoreId?: string; ignoreBookings?: boolean; /** Minutes, when a booking keeps a length the services no longer add up to. */ length?: number }
+export interface SlotQuery { date: string; serviceIds: string[]; barberId: string; now: Moment; ignore?: string[]; ignoreBookings?: boolean; /** Minutes, when a booking keeps a length the services no longer add up to. */ length?: number }
 
 export function daySlots(db: Book, q: SlotQuery): Slot[] {
   const ahead = daysBetween(q.now.date, q.date), length = q.length || totalMinutes(db, q.serviceIds)
@@ -36,7 +36,7 @@ export function daySlots(db: Book, q: SlotQuery): Slot[] {
   for (const barber of barbersFor(db, q.barberId, q.serviceIds)) {
     const open = hoursFor(db, barber, q.date)
     if (!open) continue
-    const taken = busy(db, barber.id, q.date, { ignoreId: q.ignoreId, bookings: !q.ignoreBookings })
+    const taken = busy(db, barber.id, q.date, { ignore: q.ignore, bookings: !q.ignoreBookings })
     for (let start = Math.ceil(open.start / step) * step; start + length <= open.end; start += step) {
       if (ahead === 0 && start < q.now.minute + db.settings.leadMinutes) continue
       if (taken.some(t => overlaps(t, { start, end: start + length }))) continue

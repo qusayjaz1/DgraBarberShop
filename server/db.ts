@@ -1,4 +1,5 @@
 import type { Database, DayHours, Settings } from '../shared/types.ts'
+import { defaultStyles } from '../shared/cuts.ts'
 import { minutes, normalizePhone } from '../shared/time.ts'
 import type { Store } from './store.ts'
 
@@ -17,8 +18,8 @@ const week = (open: number, close: number): DayHours[] => Array.from({ length: 7
 
 export function defaultSettings(): Settings {
   return {
-    shopName: 'Fadeline', shopNameAr: 'فيدلاين', about: '', aboutAr: '',
-    phone: '', whatsapp: '', instagram: '', address: '', addressAr: '', mapsUrl: '',
+    shopName: 'Fadeline', shopNameAr: 'فيدلاين', shopNameHe: 'פיידליין', about: '', aboutAr: '', aboutHe: '',
+    phone: '', whatsapp: '', instagram: '', address: '', addressAr: '', addressHe: '', mapsUrl: '',
     currency: '₪', timezone: 'Asia/Jerusalem', countryCode: '972', hours: week(540, 1260),
     slotMinutes: 15, leadMinutes: 30, daysAhead: 30, cancelHours: 2, maxActivePerPhone: 3,
     queueOn: true, loyaltyEvery: 10, remindHours: 2, autoConfirm: true, bookingUrl: '',
@@ -40,36 +41,47 @@ export function defaultSettings(): Settings {
       queue: '{shop}: {name}، كرسيك جاهز. تفضل.',
       broadcast: 'مرحباً {name}. موعدك يوم {date} الساعة {time}. {shop}',
     },
+    templatesHe: {
+      confirm: '{shop}: {name}, התור נקבע ל{date} בשעה {time} אצל {barber}. קוד {code}. לשינוי או ביטול: {link}',
+      reminder: '{shop}: {name}, תזכורת לתור ב{date} בשעה {time} אצל {barber}. לשינוי: {link}',
+      cancelled: '{shop}: {name}, התור ב{date} בשעה {time} בוטל. לקביעת תור חדש: {link}',
+      moved: '{shop}: {name}, התור עודכן ל{date} בשעה {time} אצל {barber}. קוד {code}.',
+      waitlist: '{shop}: {name}, התפנה מקום ב{date}. כל הקודם זוכה: {link}',
+      queue: '{shop}: {name}, הכיסא מוכן. אפשר להיכנס.',
+      broadcast: 'שלום {name}. התור ב{date} בשעה {time}. {shop}',
+    },
   }
 }
 
 export function freshDatabase(secret: string): Database {
-  const barber = (id: string, name: string, nameAr: string, specialty: string, specialtyAr: string) => ({
-    id, name, nameAr, specialty, specialtyAr, photo: '', active: true, commission: 50, hours: null, serviceIds: null, pinHash: '', pinVersion: 0,
+  const barber = (id: string, name: string, nameAr: string, nameHe: string, specialty: string, specialtyAr: string, specialtyHe: string) => ({
+    id, name, nameAr, nameHe, specialty, specialtyAr, specialtyHe, photo: '', active: true, commission: 50, hours: null, serviceIds: null, pinHash: '', pinVersion: 0,
   })
-  const service = (id: string, name: string, nameAr: string, duration: number, price: number) => ({ id, name, nameAr, duration, price, active: true })
+  const service = (id: string, name: string, nameAr: string, nameHe: string, duration: number, price: number) => ({ id, name, nameAr, nameHe, duration, price, active: true })
   return {
-    version: 3, secret, ownerPinHash: '', ownerPinVersion: 0, settings: defaultSettings(),
+    version: 4, secret, ownerPinHash: '', ownerPinVersion: 0, settings: defaultSettings(),
     services: [
-      service('svc1', 'Classic haircut', 'قصة كلاسيكية', 30, 60), service('svc2', 'Skin fade', 'سكين فيد', 45, 80),
-      service('svc3', 'Beard trim', 'تحديد لحية', 20, 40), service('svc4', 'Hair and beard', 'شعر ولحية', 60, 110),
+      service('svc1', 'Classic haircut', 'قصة كلاسيكية', 'תספורת קלאסית', 30, 60), service('svc2', 'Skin fade', 'سكين فيد', 'סקין פייד', 45, 80),
+      service('svc3', 'Beard trim', 'تحديد لحية', 'עיצוב זקן', 20, 40), service('svc4', 'Hair and beard', 'شعر ولحية', 'שיער וזקן', 60, 110),
     ],
-    barbers: [barber('b1', 'Ahmad', 'أحمد', 'Fades', 'فيد'), barber('b2', 'Omar', 'عمر', 'Classic cuts and beards', 'قصات كلاسيكية ولحى')],
+    barbers: [barber('b1', 'Ahmad', 'أحمد', 'אחמד', 'Fades', 'فيد', 'פיידים'), barber('b2', 'Omar', 'عمر', 'עומר', 'Classic cuts and beards', 'قصات كلاسيكية ولحى', 'תספורות קלאסיות וזקן')],
     bookings: [], blocks: [], queue: [], waitlist: [], customers: [], reviews: [], messages: [], photos: [],
+    styles: defaultStyles(), products: [], sales: [], giftCards: [], expenses: [],
   }
 }
 
 /** Reads the first version's data into the new shape. Its shared PIN (1234 for everyone) is deliberately dropped. */
 function importLegacy(old: any, secret: string): Database {
   const db = freshDatabase(secret), s = db.settings, now = new Date().toISOString()
-  if (old.settings?.shopName && old.settings.shopName !== 'BOOK A BARBER') s.shopName = s.shopNameAr = old.settings.shopName
+  if (old.settings?.shopName && old.settings.shopName !== 'BOOK A BARBER') { s.shopName = old.settings.shopName; s.shopNameAr = s.shopNameHe = '' }
   if (old.settings?.open && old.settings?.close) s.hours = week(minutes(old.settings.open), minutes(old.settings.close))
   if (old.settings?.currency) s.currency = old.settings.currency
   if (/^https?:\/\//.test(old.settings?.bookingUrl ?? '')) s.bookingUrl = old.settings.bookingUrl
   const known = new Map(db.services.map(x => [x.id, x])), team = new Map(db.barbers.map(x => [x.id, x]))
-  if (old.services?.length) db.services = old.services.map((x: any) => ({ id: x.id, name: x.name, nameAr: known.get(x.id)?.nameAr ?? x.name, duration: x.duration, price: x.price, active: true }))
+  if (old.services?.length) db.services = old.services.map((x: any) => ({ id: x.id, name: x.name, nameAr: known.get(x.id)?.nameAr ?? '', nameHe: known.get(x.id)?.nameHe ?? '', duration: x.duration, price: x.price, active: true }))
   if (old.barbers?.length) db.barbers = old.barbers.map((x: any) => ({
-    id: x.id, name: x.name, nameAr: team.get(x.id)?.nameAr ?? x.name, specialty: x.specialty ?? '', specialtyAr: team.get(x.id)?.specialtyAr ?? x.specialty ?? '',
+    id: x.id, name: x.name, nameAr: team.get(x.id)?.nameAr ?? '', nameHe: team.get(x.id)?.nameHe ?? '',
+    specialty: x.specialty ?? '', specialtyAr: team.get(x.id)?.specialtyAr ?? '', specialtyHe: team.get(x.id)?.specialtyHe ?? '',
     photo: '', active: x.active !== false, commission: 50, hours: null, serviceIds: null, pinHash: '', pinVersion: 0,
   }))
   for (const b of old.bookings ?? []) {
@@ -77,20 +89,40 @@ function importLegacy(old: any, secret: string): Database {
     const start = minutes(b.time), end = minutes(b.endTime)
     db.bookings.push({
       id: b.id, code: b.manageCode, customerId: id, name: b.customerName, phone: b.phone, lang: 'en',
-      items: [{ id: b.serviceId, name: b.serviceName, nameAr: service?.nameAr ?? b.serviceName, price: service?.price ?? 0, duration: end - start }],
+      items: [{ id: b.serviceId, name: b.serviceName, nameAr: service?.nameAr ?? '', nameHe: service?.nameHe ?? '', price: service?.price ?? 0, duration: end - start }],
       barberId: b.barberId, date: b.date, start, end, price: service?.price ?? 0, status: b.status === 'cancelled' ? 'cancelled' : 'booked',
-      source: 'online', note: '', createdAt: b.createdAt ?? now, reminded: false, reviewed: false, cancelledBy: '', payment: null,
+      source: 'online', note: '', createdAt: b.createdAt ?? now, reminded: false, reviewed: false, cancelledBy: '', payment: null, cut: null,
     })
     if (!db.customers.some(c => c.id === id)) db.customers.push({ id, name: b.customerName, phone: b.phone, note: '', visits: 0, noShows: 0, spent: 0, stamps: 0, firstAt: b.createdAt ?? now, lastAt: '', blocked: false })
   }
   for (const b of old.blocks ?? []) db.blocks.push({ id: b.id, barberId: b.barberId ?? '', date: b.date, start: minutes(b.start), end: minutes(b.end), reason: b.reason ?? '' })
+  return tidyStyles(db)
+}
+
+/** Every picture on the wall must lead to a service that exists. */
+export function tidyStyles(db: Database) {
+  const fallback = (db.services.find(s => s.active) ?? db.services[0]).id
+  for (const x of db.styles) if (!db.services.some(s => s.id === x.serviceId)) x.serviceId = fallback
   return db
+}
+
+/** Opens data saved by the previous version: nothing it holds changes, what it never had is added. */
+function upgrade(db: Database): Database {
+  if (db.version === 4) return db
+  const fresh = freshDatabase(''), s = db.settings
+  s.shopNameHe ??= s.shopName === fresh.settings.shopName ? fresh.settings.shopNameHe : ''
+  db.settings = { ...fresh.settings, ...s }
+  for (const [list, known] of [[db.services, fresh.services], [db.barbers, fresh.barbers]] as const) for (const x of list) x.nameHe ??= known.find(k => k.id === x.id && k.name === x.name)?.nameHe ?? ''
+  for (const b of db.barbers) b.specialtyHe ??= fresh.barbers.find(k => k.id === b.id && k.specialty === b.specialty)?.specialtyHe ?? ''
+  for (const b of db.bookings) b.cut ??= null
+  const { styles, products, sales, giftCards, expenses } = fresh
+  return tidyStyles(Object.assign({ styles, products, sales, giftCards, expenses }, db, { version: 4 as const }))
 }
 
 export async function loadDatabase(store: Store): Promise<{ db: Database; etag: string }> {
   for (;;) {
     const found = await store.get<Database>('db')
-    if (found) return { db: found.value, etag: found.etag }
+    if (found) return { db: upgrade(found.value), etag: found.etag }
     const legacy = await store.get<any>('legacy'), secret = randomCode(48)
     await store.set('db', legacy ? importLegacy(legacy.value, secret) : freshDatabase(secret), null)
   }
