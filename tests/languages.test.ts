@@ -38,7 +38,7 @@ describe('three languages', () => {
     for (const x of [...old.services, ...old.barbers]) delete x.nameHe
     old.settings.shopName = 'Corner Cuts'; old.services[0].name = 'Boys cut'
     const store = new MemoryStore([['db', JSON.stringify(old)]]), { db } = await loadDatabase(store)
-    expect(db.version).toBe(4); expect(db.settings.shopName).toBe('Corner Cuts'); expect(db.settings.templatesHe.confirm).toContain('{code}')
+    expect(db.version).toBe(5); expect(db.settings.shopName).toBe('Corner Cuts'); expect(db.settings.templatesHe.confirm).toContain('{code}')
     expect(db.styles.length).toBeGreaterThan(5); expect(db.products).toEqual([]); expect(db.services[0].nameHe).toBe('')
     expect(db.styles.every(x => db.services.some(v => v.id === x.serviceId))).toBe(true)
     const s = setup(); await s.store.set('db', old satisfies Database, null)

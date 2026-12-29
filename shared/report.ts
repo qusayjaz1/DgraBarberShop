@@ -28,8 +28,11 @@ export function buildReport(all: Booking[], barbers: Pick<Barber, 'id' | 'commis
     const list = done.filter(x => x.barberId === b.id), money = sum(list, 'amount')
     return { barberId: b.id, revenue: money, tips: sum(list, 'tip'), visits: list.length, commission: money * b.commission / 100 }
   }).sort((a, b) => b.revenue - a.revenue)
-  for (const { payment: p } of done) byMethod[p!.method] += p!.amount - (p!.gift?.amount ?? 0) + p!.tip
+  for (const { payment: p, deposit: d } of done) byMethod[p!.method] += p!.amount - (p!.gift?.amount ?? 0) - (d?.amount ?? 0) + p!.tip
   for (const x of [...sales, ...cards]) byMethod[x.method] += x.amount
+  // A deposit is money in the till on the day it is paid. It becomes income with the visit, or when the visit never happens and the shop keeps it.
+  for (const { deposit: d } of all) if (d && d.date >= from && d.date <= to) byMethod[d.method] += d.amount
+  const deposits = inRange.filter(b => b.status === 'cancelled' || b.status === 'noshow').reduce((n, b) => n + (b.deposit?.amount ?? 0), 0)
   const products = total(sales), productCost = owner ? sales.reduce((n, x) => n + x.items.reduce((m, i) => m + i.cost * i.qty, 0), 0) : 0
   return {
     revenue, tips: sum(done, 'tip'), visits: done.length, average: done.length ? revenue / done.length : 0,
@@ -41,7 +44,7 @@ export function buildReport(all: Booking[], barbers: Pick<Barber, 'id' | 'commis
     byBarber,
     byService: [...services.values()].map(s => ({ ...s, revenue: Math.round(s.revenue) })).sort((a, b) => b.revenue - a.revenue),
     heat, previousRevenue: sum(all.filter(b => b.date >= before && b.date < from && b.status === 'done' && b.payment), 'amount'),
-    byMethod, products, productCost, giftSold: total(cards), giftUsed: done.reduce((n, b) => n + (b.payment!.gift?.amount ?? 0), 0), expenses,
-    kept: owner ? Math.round(revenue + products - productCost - byBarber.reduce((n, b) => n + b.commission, 0) - expenses) : 0,
+    byMethod, products, productCost, deposits, giftSold: total(cards), giftUsed: done.reduce((n, b) => n + (b.payment!.gift?.amount ?? 0), 0), expenses,
+    kept: owner ? Math.round(revenue + deposits + products - productCost - byBarber.reduce((n, b) => n + b.commission, 0) - expenses) : 0,
   }
 }

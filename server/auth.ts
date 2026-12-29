@@ -21,22 +21,28 @@ export async function pinMatches(pin: string, hash: string) {
 const hmacKey = (secret: string) => crypto.subtle.importKey('raw', text.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
 interface Claims { who: string; v: number; exp: number }
 
-export async function signToken(db: Database, who: string, now: Date) {
-  const v = who === 'owner' ? db.ownerPinVersion : db.barbers.find(b => b.id === who)!.pinVersion
+export async function makeToken(secret: string, who: string, v: number, now: Date) {
   const body = b64(text.encode(JSON.stringify({ who, v, exp: now.getTime() + 30 * 864e5 } satisfies Claims)))
-  return `${body}.${b64(await crypto.subtle.sign('HMAC', await hmacKey(db.secret), text.encode(body)))}`
+  return `${body}.${b64(await crypto.subtle.sign('HMAC', await hmacKey(secret), text.encode(body)))}`
 }
-
-export async function readToken(db: Database, token: string, now: Date): Promise<Session | null> {
+/** What a token says, if this secret signed it and it has not run out. */
+export async function openToken(secret: string, token: string, now: Date): Promise<Claims | null> {
   try {
     const [body, signature] = token.split('.')
-    if (!await crypto.subtle.verify('HMAC', await hmacKey(db.secret), unb64(signature), text.encode(body))) return null
+    if (!await crypto.subtle.verify('HMAC', await hmacKey(secret), unb64(signature), text.encode(body))) return null
     const c = JSON.parse(new TextDecoder().decode(unb64(body))) as Claims
-    if (c.exp < now.getTime()) return null
-    if (c.who === 'owner') return c.v === db.ownerPinVersion ? { role: 'owner', barberId: '', name: '' } : null
-    const barber = db.barbers.find(b => b.id === c.who)
-    return barber?.active && barber.pinVersion === c.v ? { role: 'barber', barberId: barber.id, name: barber.name } : null
+    return c.exp < now.getTime() ? null : c
   } catch { return null }
+}
+
+export const signToken = (db: Database, who: string, now: Date) => makeToken(db.secret, who, who === 'owner' ? db.ownerPinVersion : db.barbers.find(b => b.id === who)!.pinVersion, now)
+
+export async function readToken(db: Database, token: string, now: Date): Promise<Session | null> {
+  const c = await openToken(db.secret, token, now)
+  if (!c) return null
+  if (c.who === 'owner') return c.v === db.ownerPinVersion && db.ownerPinHash ? { role: 'owner', barberId: '', name: '' } : null
+  const barber = db.barbers.find(b => b.id === c.who)
+  return barber?.active && barber.pinVersion === c.v ? { role: 'barber', barberId: barber.id, name: barber.name } : null
 }
 
 /** Counts an attempt before it is judged, so parallel guesses cannot slip through. Returns false once over the limit. */

@@ -1,4 +1,4 @@
-import type { Database, DayHours, Settings } from '../shared/types.ts'
+import type { Barber, Database, DayHours, Settings } from '../shared/types.ts'
 import { defaultStyles } from '../shared/cuts.ts'
 import { minutes, normalizePhone } from '../shared/time.ts'
 import type { Store } from './store.ts'
@@ -20,7 +20,7 @@ export function defaultSettings(): Settings {
   return {
     shopName: 'Fadeline', shopNameAr: 'فيدلاين', shopNameHe: 'פיידליין', about: '', aboutAr: '', aboutHe: '',
     phone: '', whatsapp: '', instagram: '', address: '', addressAr: '', addressHe: '', mapsUrl: '',
-    currency: '₪', timezone: 'Asia/Jerusalem', countryCode: '972', hours: week(540, 1260),
+    currency: '₪', timezone: 'Asia/Jerusalem', countryCode: '972', hours: week(540, 1260), dates: [], area: '', areaAr: '', areaHe: '', lat: null, lng: null,
     slotMinutes: 15, leadMinutes: 30, daysAhead: 30, cancelHours: 2, maxActivePerPhone: 3,
     queueOn: true, loyaltyEvery: 10, remindHours: 2, autoConfirm: true, bookingUrl: '',
     templates: {
@@ -31,6 +31,7 @@ export function defaultSettings(): Settings {
       waitlist: '{shop}: {name}, a chair just opened on {date}. First to book gets it: {link}',
       queue: '{shop}: {name}, your chair is ready. Come on in.',
       broadcast: 'Hello {name}. See you {date} at {time}. {shop}',
+      offer: '{shop}: {name}, our offer for your wedding day on {date} is ready. Code {code}. See it and answer: {link}',
     },
     templatesAr: {
       confirm: '{shop}: {name}، تم حجز كرسيك يوم {date} الساعة {time} عند {barber}. الرمز {code}. للتعديل أو الإلغاء: {link}',
@@ -40,6 +41,7 @@ export function defaultSettings(): Settings {
       waitlist: '{shop}: {name}، توفر كرسي يوم {date}. الأسبقية لمن يحجز أولاً: {link}',
       queue: '{shop}: {name}، كرسيك جاهز. تفضل.',
       broadcast: 'مرحباً {name}. موعدك يوم {date} الساعة {time}. {shop}',
+      offer: '{shop}: {name}، عرضنا ليوم زفافك {date} جاهز. الرمز {code}. للاطلاع والرد: {link}',
     },
     templatesHe: {
       confirm: '{shop}: {name}, התור נקבע ל{date} בשעה {time} אצל {barber}. קוד {code}. לשינוי או ביטול: {link}',
@@ -49,24 +51,29 @@ export function defaultSettings(): Settings {
       waitlist: '{shop}: {name}, התפנה מקום ב{date}. כל הקודם זוכה: {link}',
       queue: '{shop}: {name}, הכיסא מוכן. אפשר להיכנס.',
       broadcast: 'שלום {name}. התור ב{date} בשעה {time}. {shop}',
+      offer: '{shop}: {name}, ההצעה שלנו ליום החתונה ב{date} מוכנה. קוד {code}. לצפייה ולתשובה: {link}',
     },
   }
 }
 
+/** Someone new on the team: follows the shop's hours and runs their own days. */
+export const newBarber = (): Barber => ({
+  id: newId(), name: '', nameAr: '', nameHe: '', specialty: '', specialtyAr: '', specialtyHe: '', bio: '', bioAr: '', bioHe: '', photo: '', active: true, commission: 50, hours: null, serviceIds: null,
+  dates: [], otherWeek: null, otherFrom: '', gap: 0, paused: false, ownsHours: true, anyHours: false, weddings: false, pinHash: '', pinVersion: 0,
+})
+
 export function freshDatabase(secret: string): Database {
-  const barber = (id: string, name: string, nameAr: string, nameHe: string, specialty: string, specialtyAr: string, specialtyHe: string) => ({
-    id, name, nameAr, nameHe, specialty, specialtyAr, specialtyHe, photo: '', active: true, commission: 50, hours: null, serviceIds: null, pinHash: '', pinVersion: 0,
-  })
+  const barber = (id: string, name: string, nameAr: string, nameHe: string, specialty: string, specialtyAr: string, specialtyHe: string) => ({ ...newBarber(), id, name, nameAr, nameHe, specialty, specialtyAr, specialtyHe })
   const service = (id: string, name: string, nameAr: string, nameHe: string, duration: number, price: number) => ({ id, name, nameAr, nameHe, duration, price, active: true })
   return {
-    version: 4, secret, ownerPinHash: '', ownerPinVersion: 0, settings: defaultSettings(),
+    version: 5, secret, ownerPinHash: '', ownerPinVersion: 0, settings: defaultSettings(),
     services: [
       service('svc1', 'Classic haircut', 'قصة كلاسيكية', 'תספורת קלאסית', 30, 60), service('svc2', 'Skin fade', 'سكين فيد', 'סקין פייד', 45, 80),
       service('svc3', 'Beard trim', 'تحديد لحية', 'עיצוב זקן', 20, 40), service('svc4', 'Hair and beard', 'شعر ولحية', 'שיער וזקן', 60, 110),
     ],
     barbers: [barber('b1', 'Ahmad', 'أحمد', 'אחמד', 'Fades', 'فيد', 'פיידים'), barber('b2', 'Omar', 'عمر', 'עומר', 'Classic cuts and beards', 'قصات كلاسيكية ولحى', 'תספורות קלאסיות וזקן')],
     bookings: [], blocks: [], queue: [], waitlist: [], customers: [], reviews: [], messages: [], photos: [],
-    styles: defaultStyles(), products: [], sales: [], giftCards: [], expenses: [],
+    styles: defaultStyles(), products: [], sales: [], giftCards: [], expenses: [], packages: [], weddings: [],
   }
 }
 
@@ -80,9 +87,9 @@ function importLegacy(old: any, secret: string): Database {
   const known = new Map(db.services.map(x => [x.id, x])), team = new Map(db.barbers.map(x => [x.id, x]))
   if (old.services?.length) db.services = old.services.map((x: any) => ({ id: x.id, name: x.name, nameAr: known.get(x.id)?.nameAr ?? '', nameHe: known.get(x.id)?.nameHe ?? '', duration: x.duration, price: x.price, active: true }))
   if (old.barbers?.length) db.barbers = old.barbers.map((x: any) => ({
-    id: x.id, name: x.name, nameAr: team.get(x.id)?.nameAr ?? '', nameHe: team.get(x.id)?.nameHe ?? '',
+    ...newBarber(), id: x.id, name: x.name, nameAr: team.get(x.id)?.nameAr ?? '', nameHe: team.get(x.id)?.nameHe ?? '',
     specialty: x.specialty ?? '', specialtyAr: team.get(x.id)?.specialtyAr ?? '', specialtyHe: team.get(x.id)?.specialtyHe ?? '',
-    photo: '', active: x.active !== false, commission: 50, hours: null, serviceIds: null, pinHash: '', pinVersion: 0,
+    active: x.active !== false,
   }))
   for (const b of old.bookings ?? []) {
     const id = normalizePhone(b.phone, s.countryCode) || String(b.phone), service = db.services.find(x => x.id === b.serviceId)
@@ -108,15 +115,17 @@ export function tidyStyles(db: Database) {
 
 /** Opens data saved by the previous version: nothing it holds changes, what it never had is added. */
 function upgrade(db: Database): Database {
-  if (db.version === 4) return db
+  if (db.version === 5) return db
   const fresh = freshDatabase(''), s = db.settings
   s.shopNameHe ??= s.shopName === fresh.settings.shopName ? fresh.settings.shopNameHe : ''
   db.settings = { ...fresh.settings, ...s }
+  for (const k of ['templates', 'templatesAr', 'templatesHe'] as const) db.settings[k] = { ...fresh.settings[k], ...s[k] }
+  db.barbers = db.barbers.map(b => ({ ...newBarber(), ...b }))
   for (const [list, known] of [[db.services, fresh.services], [db.barbers, fresh.barbers]] as const) for (const x of list) x.nameHe ??= known.find(k => k.id === x.id && k.name === x.name)?.nameHe ?? ''
   for (const b of db.barbers) b.specialtyHe ??= fresh.barbers.find(k => k.id === b.id && k.specialty === b.specialty)?.specialtyHe ?? ''
   for (const b of db.bookings) b.cut ??= null
-  const { styles, products, sales, giftCards, expenses } = fresh
-  return tidyStyles(Object.assign({ styles, products, sales, giftCards, expenses }, db, { version: 4 as const }))
+  const { styles, products, sales, giftCards, expenses, packages, weddings } = fresh
+  return tidyStyles(Object.assign({ styles, products, sales, giftCards, expenses, packages, weddings }, db, { version: 5 as const }))
 }
 
 export async function loadDatabase(store: Store): Promise<{ db: Database; etag: string }> {

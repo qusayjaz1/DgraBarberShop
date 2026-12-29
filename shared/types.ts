@@ -1,6 +1,8 @@
 /** Everything the app stores or sends. Times of day are minutes after midnight, shop-local. Dates are YYYY-MM-DD. */
 export type Lang = 'en' | 'ar' | 'he'
-export interface DayHours { open: number; close: number; closed: boolean }
+export interface DayHours { open: number; close: number; closed: boolean; /** A break inside the day, every week. Customers are never offered it. */ rest?: { start: number; end: number } | null }
+/** One date that does not follow the week: off, open at other hours, or open on a day that is normally closed. */
+export interface DateHours extends DayHours { date: string }
 
 export interface Settings {
   shopName: string; shopNameAr: string; shopNameHe: string
@@ -9,14 +11,16 @@ export interface Settings {
   address: string; addressAr: string; addressHe: string; mapsUrl: string
   currency: string; timezone: string; countryCode: string
   /** Index 0 is Sunday. */
-  hours: DayHours[]
+  hours: DayHours[]; dates: DateHours[]
+  /** Town or part of town, and the spot on the map, so people can find the shop among others. */
+  area: string; areaAr: string; areaHe: string; lat: number | null; lng: number | null
   slotMinutes: number; leadMinutes: number; daysAhead: number; cancelHours: number; maxActivePerPhone: number
   queueOn: boolean; loyaltyEvery: number; remindHours: number
   autoConfirm: boolean
   templates: Record<TemplateKey, string>; templatesAr: Record<TemplateKey, string>; templatesHe: Record<TemplateKey, string>
   bookingUrl: string
 }
-export type TemplateKey = 'confirm' | 'reminder' | 'cancelled' | 'moved' | 'waitlist' | 'queue' | 'broadcast'
+export type TemplateKey = 'confirm' | 'reminder' | 'cancelled' | 'moved' | 'waitlist' | 'queue' | 'broadcast' | 'offer'
 
 /** Texts the owner writes. An empty Arabic or Hebrew one shows the English. */
 export interface Named { id: string; name: string; nameAr: string; nameHe: string }
@@ -30,9 +34,18 @@ export interface Cut extends Named { art: string; photo: string; fade: FadeHeigh
 export interface Barber extends Named {
   specialty: string; specialtyAr: string; specialtyHe: string; photo: string; active: boolean
   commission: number; hours: DayHours[] | null; serviceIds: string[] | null
+  bio: string; bioAr: string; bioHe: string
+  dates: DateHours[]
+  /** For people who work every other week: this week's hours take over in the week of `otherFrom` and every second week after. */
+  otherWeek: DayHours[] | null; otherFrom: string
+  /** Minutes kept free between clients. */
+  gap: number; /** Not offered to customers online for now. */ paused: boolean
+  /** Set by the owner: may change their own days; may work when the shop is closed. */
+  ownsHours: boolean; anyHours: boolean
+  weddings: boolean
   pinHash: string; pinVersion: number
 }
-export type PublicBarber = Omit<Barber, 'pinHash' | 'pinVersion' | 'commission'>
+export type PublicBarber = Omit<Barber, 'pinHash' | 'pinVersion' | 'commission' | 'ownsHours'>
 export type StaffBarber = Omit<Barber, 'pinHash'> & { hasPin: boolean }
 
 export type BookingStatus = 'booked' | 'inChair' | 'done' | 'noshow' | 'cancelled'
@@ -49,8 +62,12 @@ export interface Booking {
   payment: Payment | null; cut: Cut | null
   /** Shared by people who came together, and by the dates of one standing appointment. */
   group?: string; series?: string
+  /** The wedding request this came from, and money paid ahead for it. */
+  wedding?: string; deposit?: { amount: number; method: PayMethod; date: string }
 }
-export interface Block { id: string; barberId: string; date: string; start: number; end: number; reason: string; /** Shared by the days of one time off. */ range?: string }
+export interface Block { id: string; barberId: string; date: string; start: number; end: number; reason: string; /** Shared by the days of one time off. */ range?: string; /** The other barbers of a wedding. */ wedding?: string }
+/** Someone booked in time that a change would take away. */
+export interface AffectedBooking { id: string; name: string; date: string; start: number; end: number; barberId: string }
 export interface QueueEntry {
   id: string; code: string; name: string; phone: string; lang: Lang; serviceIds: string[]; barberId: string
   date: string; joinedAt: string; status: 'waiting' | 'called' | 'served' | 'left'
@@ -78,12 +95,27 @@ export interface GiftCard { id: string; code: string; amount: number; balance: n
 export interface Expense { id: string; date: string; amount: number; label: string }
 export interface Photo { id: string; image: string; barberId: string; createdAt: string }
 
+/** What a shop offers a groom. `people` are included in the price; each one more costs `extra` and takes `extraMinutes`. */
+export interface Package extends Named {
+  text: string; textAr: string; textHe: string
+  price: number; people: number; extra: number; minutes: number; extraMinutes: number; travel: number; deposit: number
+  place: 'shop' | 'away' | 'both'; active: boolean
+}
+export interface Offer { price: number; deposit: number; start: number; end: number; /** The first one leads and is paid for it. */ barberIds: string[]; note: string; trial: { date: string; start: number } | null }
+export interface Wedding {
+  id: string; code: string; name: string; phone: string; lang: Lang; packageId: string; pack: Named; estimate: number; minutes: number
+  barberId: string; date: string; /** When the groom has to be ready. */ ready: number; place: 'shop' | 'away'; address: string; people: number; trial: boolean; note: string
+  status: 'new' | 'offered' | 'accepted' | 'declined' | 'cancelled'; offer: Offer | null; createdAt: string
+}
+export type WeddingView = Omit<Wedding, 'id' | 'phone' | 'lang'>
+
 export interface Database {
-  version: 4
+  version: 5
   secret: string; ownerPinHash: string; ownerPinVersion: number
   settings: Settings; services: Service[]; barbers: Barber[]; bookings: Booking[]; blocks: Block[]
   queue: QueueEntry[]; waitlist: WaitEntry[]; customers: Customer[]; reviews: Review[]; messages: Message[]; photos: Photo[]
   styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]
+  packages: Package[]; weddings: Wedding[]
 }
 
 export interface QueueSummary { open: boolean; waiting: number; minutes: number }
@@ -95,6 +127,9 @@ export interface PublicConfig {
   /** First bookable time per barber, for the shortest service they offer. */
   nextFree: Record<string, { date: string; start: number } | null>
   photos: Photo[]; queue: QueueSummary; today: string; now: number; needsSetup: boolean; smsOn: boolean
+  /** False while a shop waits for approval or is paused: it can be looked at, not booked. */
+  live: boolean; shops: number; packages: Package[]
+  ratings: Record<string, { average: number; count: number }>
 }
 export interface Slot { start: number; barberIds: string[] }
 export interface DayInfo { date: string; state: 'open' | 'few' | 'full' | 'closed' }
@@ -113,6 +148,7 @@ export interface StaffState {
   bookings: Booking[]; blocks: Block[]; queue: QueueEntry[]; waitlist: WaitEntry[]; customers: Customer[]
   reviews: Review[]; messages: Message[]; photos: Photo[]
   styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]; /** Money that came in today, by whatever way. */ taken: number; today: string; now: number; smsOn: boolean
+  packages: Package[]; weddings: Wedding[]; live: boolean
 }
 export interface Report {
   revenue: number; tips: number; visits: number; noShows: number; cancelled: number; average: number
@@ -124,7 +160,31 @@ export interface Report {
   previousRevenue: number
   /** Takings by how they were paid: visits, tips, products and gift cards sold. Paying with a gift card is not new money. */
   byMethod: Record<PayMethod, number>
-  products: number; productCost: number; giftSold: number; giftUsed: number; expenses: number
+  products: number; productCost: number; /** Deposits kept from weddings that did not happen. */ deposits: number; giftSold: number; giftUsed: number; expenses: number
   /** What stays with the shop: visits and products, less product cost, barbers' share and expenses. Owner only. */
   kept: number
 }
+
+// --- many shops ------------------------------------------------------------------------------------------------
+
+/** A shop with a team, someone working alone, or someone who does weddings. */
+export type ShopKind = 'shop' | 'solo' | 'wedding'
+export type ShopStatus = 'waiting' | 'live' | 'paused'
+export interface ShopEntry { id: string; kind: ShopKind; status: ShopStatus; contact: { name: string; phone: string }; createdAt: string; /** Lets an owner without a PIN make one. */ invite: string }
+export interface Directory {
+  secret: string; adminPinHash: string; adminPinVersion: number; shops: ShopEntry[]
+  /** What the admin did, newest first. */
+  log: { at: string; what: ShopStatus | 'added' | 'invite' | 'removed'; shop: string }[]
+}
+/** What anyone may know about a shop without opening it. */
+export interface ShopCard extends Named {
+  kind: ShopKind; area: string; areaAr: string; areaHe: string; about: string; aboutAr: string; aboutHe: string; currency: string
+  lat: number | null; lng: number | null; today: string
+  barbers: number; faces: (Named & { photo: string; weddings: boolean; next: { date: string; start: number } | null })[]; from: number; rating: { average: number; count: number }
+  next: { date: string; start: number } | null; open: boolean; queue: QueueSummary; weddingFrom: number; art: string[]
+  /** Names of services and cuts in every language, to search in. */
+  words: string
+}
+export interface WeddingShop { shop: ShopCard; packages: Package[]; barbers: (Named & { photo: string; specialty: string; specialtyAr: string; specialtyHe: string; free: boolean | null })[] }
+export interface AdminShop extends ShopEntry, Omit<Named, 'id'> { barbers: number; bookings: number; hasOwner: boolean; broken: boolean }
+export interface AdminState { shops: AdminShop[]; log: Directory['log'] }

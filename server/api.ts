@@ -1,20 +1,31 @@
 import type {
-  Barber, Block, Booking, BookedItem, Customer, CustomerBooking, Cut, Database, DayHours, Expense, GiftCard, Loyalty, Message, PayMethod, Product, PublicConfig,
+  AffectedBooking, Barber, Block, DateHours, Wedding, WeddingView, Offer, Package, Booking, BookedItem, Customer, CustomerBooking, Cut, Database, DayHours, Expense, GiftCard, Loyalty, Message, PayMethod, Product, PublicConfig,
   QueueEntry, QueuePlace, Sale, Service, Session, Settings, StaffState, Style, TemplateKey,
 } from '../shared/types.ts'
 import { arts, onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
 import { addDays, daysBetween, isDate, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
-import { barbersFor, busy, daySlots, dayStates, hoursFor, inLine, overlaps, queueSummary, queueWaits } from '../shared/slots.ts'
+import { barbersFor, busy, daySlots, dayStates, fits, hoursFor, inLine, nextFree, overlaps, queueSummary, queueWaits } from '../shared/slots.ts'
 import { buildReport } from '../shared/report.ts'
+import { quote } from '../shared/weddings.ts'
 import { allowAttempt, hashPin, pinMatches, readToken, signToken } from './auth.ts'
-import { check, defaultSettings, HttpError, loadDatabase, newId, randomCode, tidyStyles, transact } from './db.ts'
+import { check, defaultSettings, HttpError, loadDatabase, newBarber, newId, randomCode, tidyStyles, transact } from './db.ts'
 import { deliver, fill, fromTemplate, reachable, type Outgoing, type Sms } from './notify.ts'
 import type { Store } from './store.ts'
 
-export interface ApiOptions { store: Store; sms: Sms; now?: () => Date; setupCode?: string; inlineImages?: boolean }
+export interface ApiOptions { store: Store; sms: Sms; now?: () => Date; setupCode?: string; inlineImages?: boolean
+  /** Where this shop lives, such as `/s/corner-chair`. Empty for the first shop. */
+  base?: string
+  /** False while the shop waits for approval or is paused: customers can look, not book. */
+  live?: boolean
+  /** How many shops can be booked here, so a page knows whether there is a list to go back to. */
+  shops?: number
+  /** How many texts a day the staff may send, when several shops share one phone account. */
+  textsPerDay?: number }
 
 const KEEP_DAYS = 120
+/** Average stars to one decimal, and how many people gave them. */
+export const rated = (list: { rating: number }[]) => ({ average: list.length ? Math.round(list.reduce((n, r) => n + r.rating, 0) / list.length * 10) / 10 : 0, count: list.length })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
 const xml = (body: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`, { headers: { 'content-type': 'text/xml' } })
 const escapeXml = (s: string) => s.replace(/[<>&"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -37,14 +48,26 @@ function cleanHours(v: unknown): DayHours[] | null {
   return v.map((h: any) => {
     const open = int(h?.open, 0, 1439, 540), close = int(h?.close, 1, 1440, 1260)
     check(h?.closed || close > open, 400, 'hours')
-    return { open, close, closed: !!h?.closed }
+    const rest = h?.rest && !h.closed ? { start: int(h.rest.start, 0, 1439, -1), end: int(h.rest.end, 1, 1440, -1) } : null
+    check(!rest || (rest.start >= open && rest.end <= close && rest.end > rest.start), 400, 'rest')
+    return { open, close, closed: !!h?.closed, rest }
   })
 }
+/** Single dates, one entry each, in order. What has passed is dropped. */
+function cleanDates(v: unknown, today: string): DateHours[] {
+  const list = Array.isArray(v) ? v.slice(0, 200) : []
+  for (const d of list) check(isDate(d?.date), 400, 'time')
+  const byDate = new Map(list.map(d => [d.date as string, { date: d.date as string, ...cleanHours(Array(7).fill(d))![0] }]))
+  return [...byDate.values()].filter(d => d.date >= today).sort((a, b) => a.date.localeCompare(b.date))
+}
+/** Thrown to look at what a change would do without saving it. */
+class Preview { result: object; constructor(result: object) { this.result = result } }
 
 /** The name the app comes with. Once a shop has its own, ours must not stay behind in the other languages. */
 const ours = defaultSettings()
 function applySettings(s: Settings, v: Record<string, unknown>) {
-  applyTexts(s, v, 'shopName', 40, true); if (s.shopName !== ours.shopName) for (const k of ['shopNameAr', 'shopNameHe'] as const) if (s[k] === ours[k]) s[k] = ''; applyTexts(s, v, 'about', 240); applyTexts(s, v, 'address', 160)
+  applyTexts(s, v, 'shopName', 40, true); if (s.shopName !== ours.shopName) for (const k of ['shopNameAr', 'shopNameHe'] as const) if (s[k] === ours[k]) s[k] = ''; applyTexts(s, v, 'about', 240); applyTexts(s, v, 'address', 160); applyTexts(s, v, 'area', 40)
+  for (const [k, max] of [['lat', 90], ['lng', 180]] as const) if (k in v) s[k] = typeof v[k] === 'number' && Math.abs(v[k]) <= max ? v[k] : null
   for (const k of ['phone', 'whatsapp'] as const) if (k in v) s[k] = str(v[k], 24).replace(/[^\d+ ()-]/g, '')
   if ('instagram' in v) s.instagram = str(v.instagram, 60).replace(/^.*instagram\.com\//, '').replace(/[^\w.]/g, '')
   for (const k of ['mapsUrl', 'bookingUrl'] as const) if (k in v) s[k] = webLink(v[k]).replace(/\/+$/, '')
@@ -61,7 +84,8 @@ function applySettings(s: Settings, v: Record<string, unknown>) {
   }
 }
 
-export function createApi({ store, sms, now: clock = () => new Date(), setupCode, inlineImages }: ApiOptions) {
+export function createApi({ store, sms, now: clock = () => new Date(), setupCode, inlineImages, base = '', live = true, shops = 1, textsPerDay }: ApiOptions) {
+  const site = (url: URL) => url.origin + base, pictures = `/api${base}/img/`
   const at = (db: Database): Moment => shopNow(clock(), db.settings.timezone)
 
   /** The public can trigger messages the shop pays for, so those are capped and stay in the shop's own calling area. */
@@ -75,11 +99,12 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     const result = await transact(store, db => {
       out = []; countryCode = db.settings.countryCode
       const link = db.settings.bookingUrl || origin
-      return change(db, (kind, to) => out.push(fromTemplate(db, kind, to, link + (kind === 'waitlist' ? '/book' : '/my'))), m => out.push(m))
+      return change(db, (kind, to) => out.push(fromTemplate(db, kind, to, link + (kind === 'waitlist' ? '/book' : kind === 'offer' ? '/weddings' : '/my'))), m => out.push(m))
     })
     // The change is saved by now. Trouble with messages must not make it look as if it was not.
     try {
       if (by === 'public' && sms.on) for (const m of out) m.hold = !await mayText(m.customerId, countryCode)
+      if (by === 'shop' && sms.on && textsPerDay) for (const m of out) m.hold ||= !(await allowAttempt(store, 'sms-staff', 'shop', textsPerDay, 864e5, clock())).ok
       if (out.length) await record(out, await deliver(sms, out, clock()))
     } catch (e) { console.error('Messages not logged', e) }
     return result
@@ -156,7 +181,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   function customerView(db: Database, b: Booking): CustomerBooking {
     const now = at(db), { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut } = b
     const together = b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId).sort(inOrder) : []
-    return { party: together.map(({ code, name, date, start, end, items, price, status }) => ({ code, name, date, start, end, items, price, status })), partyMinutes: together.reduce((n, x) => n + (x.status === 'booked' ? x.end - x.start : 0), 0), booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), canChange: b.status === 'booked' && minutesUntil(now, b) >= db.settings.cancelHours * 60 }
+    return { party: together.map(({ code, name, date, start, end, items, price, status }) => ({ code, name, date, start, end, items, price, status })), partyMinutes: together.reduce((n, x) => n + (x.status === 'booked' ? x.end - x.start : 0), 0), booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), canChange: b.status === 'booked' && !b.wedding && minutesUntil(now, b) >= db.settings.cancelHours * 60 }
   }
   const inOrder = (x: Booking, y: Booking) => x.date.localeCompare(y.date) || x.start - y.start
   const minutesUntil = (now: Moment, b: Pick<Booking, 'date' | 'start'>) => (Date.parse(b.date) - Date.parse(now.date)) / 60000 + b.start - now.minute
@@ -182,14 +207,6 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     return { date: q.date, start: slot.start, barberId: [...slot.barberIds].sort((a, b) => load(a) - load(b))[0] }
   }
 
-  function nextFree(db: Database, barber: Barber, now: Moment) {
-    const shortest = db.services.filter(s => s.active && (!barber.serviceIds || barber.serviceIds.includes(s.id))).sort((a, b) => a.duration - b.duration)[0]
-    for (let i = 0; shortest && i <= db.settings.daysAhead; i++) {
-      const date = addDays(now.date, i), slot = daySlots(db, { date, serviceIds: [shortest.id], barberId: barber.id, now })[0]
-      if (slot) return { date, start: slot.start }
-    }
-    return null
-  }
   const place = (db: Database, e: QueueEntry): QueuePlace => {
     const line = inLine(db, at(db).date), i = line.findIndex(x => x.id === e.id)
     return { code: e.code, status: e.status, ahead: Math.max(0, i), minutes: i < 0 ? 0 : Math.max(0, queueWaits(db, at(db))[i]), name: e.name }
@@ -204,13 +221,14 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       const shown = db.reviews.filter(r => r.status === 'shown')
       return json({
         settings, services: db.services.filter(s => s.active),
-        barbers: db.barbers.filter(b => b.active).map(({ pinHash: _p, pinVersion: _v, commission: _c, ...b }) => b),
+        barbers: db.barbers.filter(b => b.active).map(({ pinHash: _p, pinVersion: _v, commission: _c, ownsHours: _o, ...b }) => ({ ...b, dates: b.dates.filter(d => d.date >= now.date) })),
         styles: onWall(db.styles, db.services),
         products: db.products.filter(p => p.active).map(({ id, name, nameAr, nameHe, price, photo, stock }) => ({ id, name, nameAr, nameHe, price, photo, inStock: stock > 0 })),
         reviews: shown.slice(-12).reverse().map(({ id, name, barberId, rating, text, createdAt }) => ({ id, name, barberId, rating, text, createdAt })),
-        rating: { average: shown.length ? Math.round(shown.reduce((n, r) => n + r.rating, 0) / shown.length * 10) / 10 : 0, count: shown.length },
+        rating: rated(shown),
         nextFree: Object.fromEntries(db.barbers.filter(b => b.active).map(b => [b.id, nextFree(db, b, now)])),
-        photos: db.photos, queue: queueSummary(db, now), today: now.date, now: now.minute, needsSetup: !db.ownerPinHash, smsOn: sms.on,
+        photos: db.photos, queue: queueSummary(db, now), today: now.date, now: now.minute, needsSetup: !db.ownerPinHash, smsOn: sms.on, live, shops, packages: db.packages.filter(p => p.active),
+        ratings: Object.fromEntries(db.barbers.filter(b => b.active).map(b => [b.id, rated(shown.filter(r => r.barberId === b.id))])),
       } satisfies PublicConfig)
     }
     if (route === 'GET slots' || route === 'GET days') {
@@ -220,9 +238,39 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       check(isDate(date), 400, 'time')
       return json(daySlots(db, { date, serviceIds, barberId, now, length }))
     }
+    if (!live && ['POST bookings', 'POST queue', 'POST waitlist', 'POST weddings', 'POST my/move'].includes(route)) throw new HttpError(403, 'notLive')
+    if (route === 'POST weddings') {
+      await limit(req, 'write', 40, 3600e3)
+      return json(await transact(store, db => {
+        const p = person(db, body), pack = db.packages.find(x => x.id === body.packageId && x.active), place = body.place === 'away' ? 'away' as const : 'shop' as const
+        check(!remember(db, p)!.blocked, 403, 'blocked')
+        check(pack && (pack.place === 'both' || pack.place === place), 400, 'package'); check(isDate(body.date) && body.date >= at(db).date && body.date <= addDays(at(db).date, 730), 400, 'time')
+        const address = str(body.address, 200), people = int(body.people, 1, 30, 1), barberId = db.barbers.some(b => b.id === body.barberId && b.active && b.weddings) ? body.barberId as string : 'any'
+        check(place === 'shop' || address, 400, 'address')
+        check(db.weddings.filter(w => normalizePhone(w.phone, db.settings.countryCode) === p.customerId && (w.status === 'new' || w.status === 'offered')).length < 3, 409, 'tooMany')
+        let code = randomCode()
+        while (db.weddings.some(w => w.code === code) || db.bookings.some(b => b.code === code)) code = randomCode()
+        const sum = quote(pack, { people, place })
+        const w: Wedding = { id: newId(), code, name: p.name, phone: p.phone, lang: langOf(body.lang), packageId: pack.id, pack: { id: pack.id, name: pack.name, nameAr: pack.nameAr, nameHe: pack.nameHe }, estimate: sum.price, minutes: sum.minutes, barberId, date: body.date, ready: int(body.ready, 0, 1439, 960), place, address, people, trial: !!body.trial, note: str(body.note, 400), status: 'new', offer: null, createdAt: clock().toISOString() }
+        db.weddings.unshift(w)
+        return weddingView(w)
+      }), 201)
+    }
+    if (route === 'POST weddings/find' || route === 'POST weddings/answer') {
+      await limit(req, 'find', 80, 900e3)
+      const mine = (db: Database) => { const phone = normalizePhone(body.phone, db.settings.countryCode), w = db.weddings.find(x => x.code === str(body.code, 10).toUpperCase() && normalizePhone(x.phone, db.settings.countryCode) === phone); check(w && phone, 404, 'notFound'); return w }
+      if (path === 'weddings/find') { const { db } = await loadDatabase(store); return json(weddingView(mine(db))) }
+      return json(await commit(site(url), (db, say) => {
+        const w = mine(db)
+        if (body.action === 'accept') { check(live, 403, 'notLive'); say('confirm', bookWedding(db, w)) }
+        else if (body.action === 'decline') { check(w.status === 'new' || w.status === 'offered', 409, 'notActive'); w.status = 'declined' }
+        else check(false, 400, 'action')
+        return weddingView(w)
+      }, 'public'))
+    }
     if (route === 'POST bookings') {
       await limit(req, 'write', 40, 3600e3)
-      const booking = await commit(url.origin, (db, say) => {
+      const booking = await commit(site(url), (db, say) => {
         const p = person(db, body), known = remember(db, p)!, guests: any[] = Array.isArray(body.guests) ? body.guests : []
         check(!known.blocked, 403, 'blocked'); check(guests.length <= 3, 400, 'tooManyPeople')
         const party = [{ name: p.name, items: pickItems(db, ids(body.serviceIds)), cut: pickCut(db, body) }, ...guests.map(g => {
@@ -251,7 +299,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     }
     if (route === 'POST my/cancel' || route === 'POST my/move' || route === 'POST my/review') {
       await limit(req, 'find', 80, 900e3)
-      return json(await commit(url.origin, (db, say) => {
+      return json(await commit(site(url), (db, say) => {
         const b = findMine(db, body)
         if (path === 'my/review') {
           check(b.status === 'done' && !b.reviewed, 409, 'noReview')
@@ -306,6 +354,56 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     }
     return null
   }
+
+  // --- weddings ------------------------------------------------------------------------------------------------
+
+  const weddingView = ({ id: _i, phone: _p, lang: _l, ...w }: Wedding): WeddingView => w
+  /** The groom said yes: the first barber gets the booking, the others have the same time taken. All of it fits or none of it happens. */
+  function bookWedding(db: Database, w: Wedding): Booking {
+    const o = w.offer
+    check(w.status === 'offered' && o, 409, 'notActive'); check(w.date >= at(db).date, 409, 'tooLate')
+    const free = (barberId: string, date: string, start: number, end: number) => check(db.barbers.some(b => b.id === barberId && b.active) && !busy(db, barberId, date).some(t => overlaps(t, { start, end })), 409, 'taken')
+    for (const id of o.barberIds) free(id, w.date, o.start, o.end)
+    const p = { name: w.name, phone: w.phone, customerId: normalizePhone(w.phone, db.settings.countryCode) }, [lead, ...rest] = o.barberIds
+    remember(db, p)
+    const item = (price: number, duration: number): BookedItem => ({ ...w.pack, price, duration })
+    if (o.trial) { free(lead, o.trial.date, o.trial.start, o.trial.start + TRIAL); newBooking(db, p, { items: [item(0, TRIAL)], barberId: lead, date: o.trial.date, start: o.trial.start, source: 'online', lang: w.lang }) }
+    db.blocks.push(...rest.map((barberId): Block => ({ id: newId(), barberId, date: w.date, start: o.start, end: o.end, reason: w.name, wedding: w.id })))
+    w.status = 'accepted'
+    return newBooking(db, p, { items: [item(o.price, o.end - o.start)], barberId: lead, date: w.date, start: o.start, source: 'online', lang: w.lang, note: [w.address, w.note].filter(Boolean).join('\n').slice(0, 400), wedding: w.id })
+  }
+  const TRIAL = 30
+  /** Everything a cancelled booking lets go of. */
+  function release(db: Database, b: Booking) {
+    if (!b.wedding) return
+    db.blocks = db.blocks.filter(x => x.wedding !== b.wedding)
+    const w = db.weddings.find(x => x.id === b.wedding); if (w) w.status = 'cancelled'
+  }
+  /** Requests a barber may answer: all of them for the owner; for a wedding barber, their own and the ones for anyone. */
+  const answers = (db: Database, session: Session, w: Wedding) => session.role === 'owner' || (!!db.barbers.find(b => b.id === session.barberId)?.weddings && (w.offer ? w.offer.barberIds.includes(session.barberId) : w.barberId === 'any' || w.barberId === session.barberId))
+
+  // --- hours ---------------------------------------------------------------------------------------------------
+
+  /** Makes a change to working time. If people are already booked in what it takes away, nothing is saved until the staff say what happens to them. */
+  function reschedule(db: Database, v: any, apply: () => void, say: Parameters<Parameters<typeof commit>[1]>[1]) {
+    const today = at(db).date, ahead = db.bookings.filter(b => b.status === 'booked' && b.date >= today)
+    const inside = (b: Booking) => fits(db, db.barbers.find(x => x.id === b.barberId)!, b) && !db.blocks.some(k => k.date === b.date && k.wedding !== (b.wedding ?? '') && (!k.barberId || k.barberId === b.barberId) && overlaps(k, b))
+    const before = ahead.filter(inside)
+    apply()
+    const affected = before.filter(b => !inside(b)), brief = (b: Booking): AffectedBooking => ({ id: b.id, name: b.name, date: b.date, start: b.start, end: b.end, barberId: b.barberId })
+    const list = affected.map(brief)
+    if (affected.length && !['keep', 'cancel', 'swap'].includes(v.then)) throw new Preview({ saved: false, affected: list, left: [] })
+    const left: AffectedBooking[] = []
+    for (const b of affected) {
+      if (v.then === 'cancel') { b.status = 'cancelled'; b.cancelledBy = 'staff'; release(db, b); if (b.customerId) say('cancelled', b) }
+      if (v.then === 'swap') {
+        const to = b.wedding ? undefined : barbersFor(db, 'any', b.items.map(x => x.id)).find(x => x.id !== b.barberId && !x.paused && fits(db, x, b) && !busy(db, x.id, b.date).some(t => overlaps(t, b)))
+        if (to) { b.barberId = to.id; if (b.customerId) say('moved', b) } else left.push(brief(b))
+      }
+    }
+    return { saved: true, affected: list, left }
+  }
+  const preview = async (run: Promise<object>) => { try { return await run } catch (e) { if (e instanceof Preview) return e.result; throw e } }
 
   function joinQueue(db: Database, v: any, phoneRequired: boolean): QueueEntry {
     const p = person(db, v, phoneRequired), items = pickItems(db, ids(v.serviceIds)), today = at(db).date
@@ -362,8 +460,9 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       const from = url.searchParams.get('from'), to = url.searchParams.get('to')
       check(isDate(from) && isDate(to) && from <= to && to <= addDays(from, 370), 400, 'time')
       const list = [...first.db.bookings], sales = [...first.db.sales], start = addDays(from, -(1 + daysBetween(from, to)))
-      const within = (key: string) => key.slice(-7) >= start.slice(0, 7) && key.slice(-7) <= to.slice(0, 7)
-      for (const key of await store.list('archive/')) if (within(key)) list.push(...(await store.get<Booking[]>(key))!.value)
+      // Visits up to a year later count too: a deposit may have been paid in this period.
+      const within = (key: string, last = to) => key.slice(-7) >= start.slice(0, 7) && key.slice(-7) <= last.slice(0, 7)
+      for (const key of await store.list('archive/')) if (within(key, addDays(to, 366))) list.push(...(await store.get<Booking[]>(key))!.value)
       for (const key of await store.list('sales/')) if (within(key)) sales.push(...(await store.get<Sale[]>(key))!.value)
       return json(buildReport(list.filter(b => mine(b.barberId)), first.db.barbers.filter(b => mine(b.id)), from, to, {
         sales: sales.filter(x => mine(x.barberId)), giftCards: owner ? first.db.giftCards : [], expenses: owner ? first.db.expenses : [],
@@ -380,7 +479,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       return c
     }))
 
-    if (route === 'POST staff/bookings') return json(await commit(url.origin, (db, say) => {
+    if (route === 'POST staff/bookings') return json(await commit(site(url), (db, say) => {
       const p = person(db, body, false), items = pickItems(db, ids(body.serviceIds), true), barberId = owner ? str(body.barberId, 20) : session.barberId
       check(db.barbers.some(b => b.id === barberId && b.active), 400, 'barber'); check(isDate(body.date), 400, 'time')
       const start = int(body.start, 0, 1435, -1), length = items.reduce((n, i) => n + i.duration, 0), barber = db.barbers.find(b => b.id === barberId)!
@@ -397,26 +496,80 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     }), 201)
 
     const one = path.match(/^staff\/bookings\/(\w+)$/)
-    if (one && req.method === 'POST') return json(await commit(url.origin, (db, say) => {
+    if (one && req.method === 'POST') return json(await commit(site(url), (db, say) => {
       const b = db.bookings.find(x => x.id === one[1] && mine(x.barberId))
       check(b, 404, 'notFound')
       actOnBooking(db, b, body, owner, say)
       return { booking: b }
     }))
 
-    if (route === 'POST staff/blocks') return json(await transact(store, db => {
+    if (route === 'PUT staff/schedule') return json(await preview(commit(site(url), (db, say) => {
+      const today = at(db).date
+      if (body.shop) {
+        check(owner, 403, 'ownerOnly')
+        return reschedule(db, body, () => { if ('hours' in body) db.settings.hours = cleanHours(body.hours) ?? db.settings.hours; if ('dates' in body) db.settings.dates = cleanDates(body.dates, today) }, say)
+      }
+      const b = db.barbers.find(x => x.id === (owner ? str(body.barberId, 20) : session.barberId))
+      check(b, 404, 'notFound'); check(owner || b.ownsHours, 403, 'ownerOnly')
+      const result = reschedule(db, body, () => {
+        if ('hours' in body) b.hours = cleanHours(body.hours)
+        if ('dates' in body) b.dates = cleanDates(body.dates, today)
+        if ('otherWeek' in body) { b.otherWeek = cleanHours(body.otherWeek); b.otherFrom = b.otherWeek && isDate(body.otherFrom) ? body.otherFrom : b.otherWeek ? today : '' }
+        b.gap = int(body.gap, 0, 60, b.gap)
+        if (typeof body.paused === 'boolean') b.paused = body.paused
+      }, say)
+      return { ...result, barber: safe(b) }
+    })))
+    if (route === 'PUT staff/me') return json(await transact(store, db => {
+      const b = db.barbers.find(x => x.id === session.barberId)
+      check(b, 404, 'notFound')
+      applyTexts(b, body, 'specialty', 60); applyTexts(b, body, 'bio', 400)
+      if ('photo' in body) b.photo = ownImage(body.photo, b.photo)
+      if ('serviceIds' in body) b.serviceIds = someServices(db, body.serviceIds)
+      if (typeof body.weddings === 'boolean') b.weddings = body.weddings
+      return safe(b)
+    }))
+    if (route === 'PUT staff/pin') {
+      const b = first.db.barbers.find(x => x.id === session.barberId)
+      check(b, 404, 'notFound'); check(/^\d{6,12}$/.test(str(body.pin, 20)), 400, 'pinShort')
+      check((await allowAttempt(store, 'login', 'change-pin-' + b.id, 5, 900e3, clock())).ok, 429, 'locked'); check(await pinMatches(str(body.current, 20), b.pinHash), 403, 'wrongPin')
+      const hash = await hashPin(body.pin)
+      return json({ token: await transact(store, db => { const x = db.barbers.find(y => y.id === b.id && y.pinVersion === b.pinVersion); check(x, 401, 'signIn'); x.pinHash = hash; x.pinVersion++; return signToken(db, x.id, clock()) }) })
+    }
+    if (route === 'POST staff/images') return json({ url: await keepImage(body.data) }, 201)
+    if (route === 'POST staff/photos') return json(await transact(store, db => addPhoto(db, body.image, owner ? str(body.barberId, 20) : session.barberId)), 201)
+    const picture = path.match(/^staff\/photos\/(\w+)$/)
+    if (picture && req.method === 'DELETE') { await dropPhoto(picture[1], p => mine(p.barberId)); return json({ ok: true }) }
+
+    const wedding = path.match(/^staff\/weddings\/(\w+)$/)
+    if (wedding && req.method === 'POST') return json(await commit(site(url), (db, say) => {
+      const w = db.weddings.find(x => x.id === wedding[1])
+      check(w && answers(db, session, w), 404, 'notFound'); check(w.status === 'new' || w.status === 'offered', 409, 'notActive')
+      if (body.action === 'decline') { w.status = 'declined'; return { wedding: w } }
+      check(body.action === 'offer', 400, 'action')
+      const start = int(body.start, 0, 1439, -1), end = int(body.end, 1, 1440, -1), barberIds = owner ? ids(body.barberIds) : [session.barberId], t = body.trial
+      check(start >= 0 && end > start, 400, 'hours'); check(barberIds.length && barberIds.every(id => db.barbers.some(b => b.id === id && b.active)), 400, 'barber')
+      check(!t || (isDate(t.date) && t.date >= at(db).date && t.date < w.date), 400, 'time')
+      const price = int(body.price, 0, 1_000_000, w.estimate)
+      w.offer = { price, deposit: int(body.deposit, 0, price, 0), start, end, barberIds, note: str(body.note, 300), trial: t ? { date: t.date, start: int(t.start, 0, 1410, 600) } : null } satisfies Offer
+      w.status = 'offered'; say('offer', { customerId: normalizePhone(w.phone, db.settings.countryCode), name: w.name, lang: w.lang, date: w.date, code: w.code })
+      return { wedding: w }
+    }))
+
+    if (route === 'POST staff/blocks') return json(await preview(commit(site(url), (db, say) => {
       check(isDate(body.date), 400, 'time')
       const start = int(body.start, 0, 1439, 0), end = int(body.end, 1, 1440, 1440)
       check(end > start, 400, 'hours')
       const days = isDate(body.until) ? daysBetween(body.date, body.until) + 1 : 1, barberId = owner ? str(body.barberId, 20) : session.barberId
       check(days > 0, 400, 'time'); check(days <= 31, 400, 'tooLong'); check(!barberId || db.barbers.some(b => b.id === barberId), 400, 'barber')
       const range = days > 1 ? newId() : undefined, blocks = Array.from({ length: days }, (_, i): Block => ({ id: newId(), barberId, date: addDays(body.date, i), start, end, reason: str(body.reason, 60), range }))
+      if (body.ask || body.then) return { block: blocks[0], ...reschedule(db, body, () => { db.blocks.push(...blocks) }, say) }
       db.blocks.push(...blocks)
       return { block: blocks[0], affected: db.bookings.filter(b => b.status === 'booked' && (!barberId || b.barberId === barberId) && blocks.some(x => x.date === b.date && overlaps(b, x))).length }
-    }), 201)
+    })), 201)
     const block = path.match(/^staff\/blocks\/(\w+)$/)
-    if (block && req.method === 'DELETE') return json(await commit(url.origin, (db, say) => {
-      const found = db.blocks.filter(b => (b.id === block[1] || b.range === block[1]) && mine(b.barberId)) // a day, or a whole time off
+    if (block && req.method === 'DELETE') return json(await commit(site(url), (db, say) => {
+      const found = db.blocks.filter(b => (b.id === block[1] || b.range === block[1]) && mine(b.barberId) && !b.wedding) // a day, or a whole time off
       check(found.length, 404, 'notFound')
       db.blocks = db.blocks.filter(b => !found.includes(b)); for (const b of found) chairOpened(db, b.date, say)
       return { ok: true }
@@ -424,7 +577,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
 
     if (route === 'POST staff/queue') return json(await transact(store, db => ({ entry: joinQueue(db, owner ? body : { ...body, barberId: body.barberId === 'any' ? 'any' : session.barberId }, false) })), 201)
     const spot = path.match(/^staff\/queue\/(\w+)$/)
-    if (spot && req.method === 'POST') return json(await commit(url.origin, (db, say) => {
+    if (spot && req.method === 'POST') return json(await commit(site(url), (db, say) => {
       const e = inLine(db, at(db).date).find(x => x.id === spot[1])
       check(e, 404, 'notFound')
       const customerId = normalizePhone(e.phone, db.settings.countryCode)
@@ -461,12 +614,12 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     const gift = path.match(/^staff\/gifts\/([\w-]+)$/)
     if (gift && req.method === 'GET') { const { code, amount, balance, name } = giftByCode(first.db, gift[1]); return json({ code, amount, balance, name }) }
 
-    if (route === 'POST staff/message') return json(await commit(url.origin, (db, _say, raw) => {
+    if (route === 'POST staff/message') return json(await commit(site(url), (db, _say, raw) => {
       const b = db.bookings.find(x => x.id === body.bookingId && mine(x.barberId)), c = b ?? (owner ? db.customers.find(x => x.id === body.customerId) : undefined), text = str(body.text, 500)
       check(c, 404, 'notFound'); check(text, 400, 'text')
       const customerId = b ? b.customerId : (c as Customer).id
       check(customerId, 400, 'phone')
-      raw({ customerId, name: c.name, kind: 'manual', text: fill(db, text, { ...(b ?? {}), name: c.name, lang: b?.lang ?? 'en' }, db.settings.bookingUrl || url.origin) })
+      raw({ customerId, name: c.name, kind: 'manual', text: fill(db, text, { ...(b ?? {}), name: c.name, lang: b?.lang ?? 'en' }, db.settings.bookingUrl || site(url)) })
       return { sent: sms.on }
     }))
     throw new HttpError(404, 'notFound')
@@ -492,13 +645,20 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       b.status = 'inChair'
       return
     }
+    if (action === 'deposit') {
+      const amount = int(v.amount, 0, 1_000_000, 0)
+      check(b.status === 'booked' && !b.deposit, 409, 'notActive'); check(amount > 0 && amount <= b.price, 400, 'amount')
+      b.deposit = { amount, method: payMethod(v.method), date: at(db).date }
+      return
+    }
+    if (action === 'refund') { check(b.deposit && b.status !== 'done', 409, 'notActive'); delete b.deposit; return }
     check(b.status === 'booked' || b.status === 'inChair', 409, 'notActive')
     if (action === 'finish') {
       const free = !!v.payment?.free, method = payMethod(v.payment?.method)
-      check(!free || (c && every > 0 && c.stamps >= every), 409, 'noFreeCut')
-      b.payment = { amount: free ? 0 : int(v.payment?.amount, 0, 100000, b.price), tip: int(v.payment?.tip, 0, 100000, 0), method, free, ...(free ? { stamps: every } : {}) }
+      check(!free || (c && !b.deposit && every > 0 && c.stamps >= every), 409, 'noFreeCut')
+      b.payment = { amount: free ? 0 : int(v.payment?.amount, b.deposit?.amount ?? 0, 1_000_000, b.price), tip: int(v.payment?.tip, 0, 100000, 0), method, free, ...(free ? { stamps: every } : {}) }
       if (v.payment?.giftCode && b.payment.amount) {
-        const g = giftByCode(db, v.payment.giftCode), amount = Math.min(g.balance, b.payment.amount)
+        const g = giftByCode(db, v.payment.giftCode), amount = Math.min(g.balance, b.payment.amount - (b.deposit?.amount ?? 0))
         check(amount > 0, 409, 'giftCode'); check(typeof v.payment.giftAmount !== 'number' || v.payment.giftAmount === amount, 409, 'giftChanged')
         g.balance -= amount; b.payment.gift = { code: g.code, amount }
       }
@@ -512,13 +672,18 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     if (action === 'noshow') { b.status = 'noshow'; if (c) c.noShows++ }
     else if (action === 'cancel') {
       const later = v.later && b.series ? db.bookings.filter(x => x.series === b.series && x.date > b.date && x.status === 'booked') : []
-      b.status = 'cancelled'; b.cancelledBy = 'staff'; if (b.customerId) say('cancelled', { ...b, andLater: later.length > 0 })
+      b.status = 'cancelled'; b.cancelledBy = 'staff'; release(db, b); if (b.customerId) say('cancelled', { ...b, andLater: later.length > 0 })
       for (const x of later) { x.status = 'cancelled'; x.cancelledBy = 'staff'; chairOpened(db, x.date, say) }
     }
     else if (action === 'move') {
       const barberId = owner ? str(v.barberId, 20) || b.barberId : b.barberId, start = int(v.start, 0, 1435, -1), end = start + b.end - b.start
       check(isDate(v.date) && start >= 0, 400, 'time'); check(db.barbers.some(x => x.id === barberId && x.active), 400, 'barber')
       check(!busy(db, barberId, v.date, { ignore: [b.id] }).some(t => overlaps(t, { start, end })), 409, 'taken')
+      // The other barbers of a wedding move with it, or nobody does.
+      const team = b.wedding ? db.blocks.filter(x => x.wedding === b.wedding) : []
+      check(team.every(x => x.barberId !== barberId && !busy({ ...db, blocks: db.blocks.filter(y => y !== x) }, x.barberId, v.date).some(t => overlaps(t, { start, end }))), 409, 'taken')
+      for (const x of team) Object.assign(x, { date: v.date, start, end })
+      if (b.wedding) { const w = db.weddings.find(x => x.id === b.wedding); if (w) { w.date = v.date; if (w.offer) Object.assign(w.offer, { start, end }) } }
       Object.assign(b, { barberId, date: v.date, start, end, reminded: false, reminderTries: 0 }); if (b.customerId) say('moved', b)
     } else check(false, 400, 'action')
     chairOpened(db, oldDate, say)
@@ -530,27 +695,52 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   /** What came into the till that day: visits less what a gift card covered, tips, products, and gift cards sold. */
   const takenOn = (db: Database, date: string, barberId: string) => {
     const mine = <T extends { date: string; barberId?: string }>(l: T[]) => l.filter(x => x.date === date && (!barberId || x.barberId === barberId))
-    return mine(db.bookings).reduce((n, b) => n + (b.status === 'done' && b.payment ? b.payment.amount - (b.payment.gift?.amount ?? 0) + b.payment.tip : 0), 0) + [...mine(db.sales), ...mine(db.giftCards)].reduce((n, x) => n + x.amount, 0)
+    return mine(db.bookings).reduce((n, b) => n + (b.status === 'done' && b.payment ? b.payment.amount - (b.payment.gift?.amount ?? 0) - (b.deposit?.amount ?? 0) + b.payment.tip : 0), 0) + db.bookings.reduce((n, b) => n + (b.deposit?.date === date && (!barberId || b.barberId === barberId) ? b.deposit.amount : 0), 0) + [...mine(db.sales), ...mine(db.giftCards)].reduce((n, x) => n + x.amount, 0)
   }
   function state(db: Database, session: Session, from: string | null): StaffState {
     const now = at(db), owner = session.role === 'owner', since = isDate(from) && from < addDays(now.date, -7) ? from : addDays(now.date, -7)
     const own = db.bookings.filter(b => owner || b.barberId === session.barberId), people = clientsOf(db, session.barberId)
-    const barber = ({ pinHash, ...b }: Barber) => ({ ...b, hasPin: !!pinHash })
     return {
       session, settings: db.settings, services: db.services,
-      barbers: db.barbers.map(barber).map(b => owner || b.id === session.barberId ? b : { ...b, commission: 0 }),
+      barbers: db.barbers.map(safe).map(b => owner || b.id === session.barberId ? b : { ...b, commission: 0 }),
       bookings: own.filter(b => b.date >= since), blocks: db.blocks.filter(b => b.date >= since && (owner || !b.barberId || b.barberId === session.barberId)),
       queue: inLine(db, now.date), waitlist: db.waitlist.filter(w => w.date >= now.date && (owner || w.barberId === 'any' || w.barberId === session.barberId)),
       customers: owner ? db.customers : db.customers.filter(c => people.has(c.id)).map(c => ({ ...c, spent: 0 })), // takings stay with the owner
       reviews: owner ? db.reviews : db.reviews.filter(r => r.barberId === session.barberId && r.status === 'shown'),
       messages: owner ? db.messages : [], photos: db.photos, today: now.date, now: now.minute, smsOn: sms.on,
       taken: takenOn(db, now.date, owner ? '' : session.barberId), styles: db.styles, products: owner ? db.products : db.products.map(p => ({ ...p, cost: 0 })), sales: db.sales.filter(x => x.date >= since && (owner || x.barberId === session.barberId)).map(x => owner ? x : forBarber(x)),
+      live, packages: db.packages, weddings: db.weddings.filter(w => answers(db, session, w)),
       giftCards: owner ? db.giftCards : [], expenses: owner ? db.expenses.filter(e => e.date >= addDays(now.date, -100)) : [],
     }
   }
 
+  const safe = ({ pinHash, ...b }: Barber) => ({ ...b, hasPin: !!pinHash })
+  const someServices = (db: Database, v: unknown) => Array.isArray(v) ? v.filter((x: unknown): x is string => db.services.some(s => s.id === x)) : null
+
+  async function keepImage(data: unknown): Promise<string> {
+    const start = { png: 'iVBORw0KGgo', jpeg: '/9j/', webp: 'UklGR' } as Record<string, string>, m = /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(typeof data === 'string' ? data : '')
+    check(m && m[3].length < 1_600_000 && m[3].startsWith(start[m[2]]), 400, 'image')
+    if (inlineImages) return m[0]
+    check((await allowAttempt(store, 'images', 'shop', live ? 200 : 40, 864e5, clock())).ok, 429, 'slowDown')
+    const id = newId(); await store.set('img/' + id, { type: m[1], data: m[3] }, null)
+    return pictures + id
+  }
+  /** Only pictures uploaded to this shop, or the one already saved on this thing. */
+  const ownImage = (v: unknown, kept = '') => { const s = typeof v === 'string' ? v : ''; return s === kept || (s.startsWith(pictures) && /^[a-z0-9]+$/.test(s.slice(pictures.length))) || (inlineImages && s.startsWith('data:image/')) ? s : '' }
+  function addPhoto(db: Database, v: unknown, barberId: string) {
+    const image = ownImage(v)
+    check(image, 400, 'image'); check(db.photos.length < 120 && db.photos.filter(p => p.barberId === barberId).length < 40, 409, 'tooManyPhotos')
+    const p = { id: newId(), image, barberId, createdAt: clock().toISOString() }
+    db.photos.unshift(p)
+    return p
+  }
+  async function dropPhoto(id: string, may: (p: { barberId: string }) => boolean) {
+    const gone = await transact(store, db => { const p = db.photos.find(x => x.id === id && may(x)); check(p, 404, 'notFound'); db.photos = db.photos.filter(x => x !== p); return p })
+    if (gone.image.startsWith(pictures)) await store.delete('img/' + gone.image.slice(pictures.length))
+  }
+
   async function ownerRoute(req: Request, path: string, url: URL, body: any, token: string): Promise<Response> {
-    const route = `${req.method} ${path}`, one = path.match(/^owner\/(services|barbers|reviews|photos|customers|styles|products|expenses|gifts)\/([\w-]+)$/)
+    const route = `${req.method} ${path}`, one = path.match(/^owner\/(services|barbers|reviews|photos|customers|styles|products|expenses|gifts|packages)\/([\w-]+)$/)
     /** Re-checks the owner inside the write, so a session that was just revoked cannot slip one more change in. */
     const change = <T>(fn: (db: Database) => T | Promise<T>) => transact(store, async db => { check((await readToken(db, token, clock()))?.role === 'owner', 401, 'signIn'); return fn(db) })
 
@@ -565,28 +755,17 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     if (route === 'POST owner/broadcast') {
       const text = str(body.text, 500)
       check(isDate(body.date), 400, 'time'); check(text, 400, 'text')
-      return json(await commit(url.origin, (db, _say, raw) => {
+      return json(await commit(site(url), (db, _say, raw) => {
         const seen = new Set<string>()
         for (const b of db.bookings.filter(x => x.date === body.date && x.status === 'booked' && x.customerId).sort((x, y) => x.start - y.start)) {
           if (seen.has(b.customerId)) continue
-          seen.add(b.customerId); raw({ customerId: b.customerId, name: b.name, kind: 'broadcast', text: fill(db, text, b, db.settings.bookingUrl || url.origin) })
+          seen.add(b.customerId); raw({ customerId: b.customerId, name: b.name, kind: 'broadcast', text: fill(db, text, b, db.settings.bookingUrl || site(url)) })
         }
         return { count: seen.size, sent: sms.on }
       }))
     }
-    if (route === 'POST owner/images') {
-      const m = /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(typeof body.data === 'string' ? body.data : '')
-      check(m && m[3].length < 1_600_000 && { png: 'iVBORw0KGgo', jpeg: '/9j/', webp: 'UklGR' }[m[2]] && m[3].startsWith({ png: 'iVBORw0KGgo', jpeg: '/9j/', webp: 'UklGR' }[m[2]]!), 400, 'image')
-      if (inlineImages) return json({ url: body.data }, 201)
-      const id = newId(); await store.set('img/' + id, { type: m[1], data: m[3] }, null)
-      return json({ url: '/api/img/' + id }, 201)
-    }
-    /** Only pictures uploaded here, or the one already saved on this thing. */
-    const ownImage = (v: unknown, kept = '') => { const s = typeof v === 'string' ? v : ''; return s === kept || /^\/api\/img\/[a-z0-9]+$/.test(s) || (inlineImages && s.startsWith('data:image/')) ? s : '' }
-    if (route === 'POST owner/photos') return json(await change(db => {
-      const image = ownImage(body.image); check(image, 400, 'image'); check(db.photos.length < 40, 409, 'tooManyPhotos')
-      const p = { id: newId(), image, barberId: str(body.barberId, 20), createdAt: clock().toISOString() }; db.photos.unshift(p); return p
-    }), 201)
+    if (route === 'POST owner/images') return json({ url: await keepImage(body.data) }, 201)
+    if (route === 'POST owner/photos') return json(await change(db => addPhoto(db, body.image, str(body.barberId, 20))), 201)
     if (route === 'POST owner/expenses') return json(await change(db => {
       const e: Expense = { id: newId(), date: body.date, amount: int(body.amount, 0, 1_000_000, 0), label: str(body.label, 60) }
       check(isDate(e.date), 400, 'time'); check(e.amount > 0, 400, 'amount'); check(e.label, 400, 'name')
@@ -643,25 +822,31 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       const hash = pin ? await hashPin(pin) : ''
       return json(await change(db => {
         let b = db.barbers.find(x => x.id === id)
-        if (!b) { check(id === 'new', 404, 'notFound'); check(str(body.name, 40), 400, 'name'); db.barbers.push(b = { id: newId(), name: '', nameAr: '', nameHe: '', specialty: '', specialtyAr: '', specialtyHe: '', photo: '', active: true, commission: 50, hours: null, serviceIds: null, pinHash: '', pinVersion: 0 }) }
-        applyTexts(b, body, 'name', 40, true); applyTexts(b, body, 'specialty', 60)
+        if (!b) { check(id === 'new', 404, 'notFound'); check(str(body.name, 40), 400, 'name'); check(db.barbers.length < 60, 409, 'tooManyPhotos'); db.barbers.push(b = newBarber()) }
+        applyTexts(b, body, 'name', 40, true); applyTexts(b, body, 'specialty', 60); applyTexts(b, body, 'bio', 400)
         if ('photo' in body) b.photo = ownImage(body.photo, b.photo)
         b.commission = int(body.commission, 0, 100, b.commission)
         if ('hours' in body) b.hours = cleanHours(body.hours)
-        if ('serviceIds' in body) b.serviceIds = Array.isArray(body.serviceIds) ? body.serviceIds.filter((x: unknown) => db.services.some(s => s.id === x)) : null
+        if ('serviceIds' in body) b.serviceIds = someServices(db, body.serviceIds)
+        for (const k of ['ownsHours', 'anyHours', 'weddings'] as const) if (typeof body[k] === 'boolean') b[k] = body[k]
         if (typeof body.active === 'boolean' && body.active !== b.active) { b.active = body.active; if (!b.active) b.pinVersion++ }
         if (hash) { b.pinHash = hash; b.pinVersion++ }
-        const { pinHash, ...safe } = b
-        return { ...safe, hasPin: !!pinHash }
+        return safe(b)
       }))
     }
     if (kind === 'barbers' && req.method === 'DELETE') return json(await change(db => { check(!db.bookings.some(b => b.barberId === id), 409, 'hasBookings'); db.barbers = db.barbers.filter(b => b.id !== id); return { ok: true } }))
     if (kind === 'reviews' && req.method === 'PUT') return json(await change(db => { const r = db.reviews.find(x => x.id === id); check(r && ['shown', 'hidden'].includes(body.status), 404, 'notFound'); r.status = body.status; return r }))
-    if (kind === 'photos' && req.method === 'DELETE') {
-      const gone = await change(db => { const p = db.photos.find(x => x.id === id); check(p, 404, 'notFound'); db.photos = db.photos.filter(x => x !== p); return p })
-      if (gone.image.startsWith('/api/img/')) await store.delete(gone.image.slice(5))
-      return json({ ok: true })
-    }
+    if (kind === 'photos' && req.method === 'DELETE') { await dropPhoto(id, () => true); return json({ ok: true }) }
+    if (kind === 'packages' && req.method === 'PUT') return json(await change(db => {
+      let p = db.packages.find(x => x.id === id)
+      if (!p) { check(id === 'new', 404, 'notFound'); check(str(body.name, 60), 400, 'name'); check(db.packages.length < 20, 409, 'tooManyPhotos'); db.packages.push(p = { id: newId(), name: '', nameAr: '', nameHe: '', text: '', textAr: '', textHe: '', price: 0, people: 1, extra: 0, minutes: 60, extraMinutes: 30, travel: 0, deposit: 0, place: 'shop', active: true } satisfies Package) }
+      applyTexts(p, body, 'name', 60, true); applyTexts(p, body, 'text', 300)
+      for (const [k, min, max] of [['price', 0, 1_000_000], ['people', 1, 30], ['extra', 0, 100000], ['minutes', 10, 720], ['extraMinutes', 0, 240], ['travel', 0, 100000], ['deposit', 0, 1_000_000]] as const) if (k in body) p[k] = int(body[k], min, max, p[k])
+      if (['shop', 'away', 'both'].includes(body.place)) p.place = body.place
+      if (typeof body.active === 'boolean') p.active = body.active
+      return p
+    }))
+    if (kind === 'packages' && req.method === 'DELETE') return json(await change(db => { check(db.packages.some(x => x.id === id), 404, 'notFound'); db.packages = db.packages.filter(x => x.id !== id); return { ok: true } }))
     if (kind === 'customers' && req.method === 'DELETE') {
       const months = await store.list('archive/'), theirs = new Set<string>()
       const wipe = (list: Booking[]) => { for (const b of list) if (b.customerId === id) { theirs.add(b.id); Object.assign(b, { customerId: '', name: '–', phone: '', note: '' }) } }
@@ -671,7 +856,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
         const same = (x: { phone: string }) => normalizePhone(x.phone, db.settings.countryCode) === id
         wipe(db.bookings)
         db.customers = db.customers.filter(c => c.id !== id); db.messages = db.messages.filter(m => m.to !== id)
-        db.waitlist = db.waitlist.filter(w => !same(w)); db.queue = db.queue.filter(e => !same(e))
+        db.waitlist = db.waitlist.filter(w => !same(w)); db.weddings = db.weddings.filter(w => !same(w)); db.queue = db.queue.filter(e => !same(e))
         for (const r of db.reviews) if (theirs.has(r.bookingId)) r.name = '–'
       })
       for (const key of months) for (let saved = false; !saved;) {
@@ -700,7 +885,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       const url = new URL(req.url)
       try {
         if (url.pathname.startsWith('/twilio/')) return await voice(req, url)
-        const path = url.pathname.replace(/^\/api\//, '').replace(/\/+$/, '')
+        const path = url.pathname.replace(`/api${base}/`, '').replace(/\/+$/, '')
         let body: any = {}
         if (req.method !== 'GET' && req.method !== 'DELETE') { const text = await req.text(); check(text.length < 2_000_000, 413, 'tooBig'); try { body = text ? JSON.parse(text) : {} } catch { check(false, 400, 'json') } check(body && typeof body === 'object', 400, 'json') }
         return await authRoute(req, path, body) ?? await publicRoute(req, path, url, body) ?? await staffRoute(req, path, url, body)
@@ -713,7 +898,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
 
     /** Runs every few minutes: reminders, then housekeeping. */
     async tick(origin = '') {
-      await commit(origin, (db, say) => {
+      await commit(origin + base, (db, say) => {
         const now = at(db)
         for (const b of db.bookings) {
           const left = minutesUntil(now, b)
@@ -723,7 +908,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
           if (b.group && db.bookings.some(x => x !== b && x.group === b.group && x.date === b.date && x.reminded && x.reminderTries && x.status === 'booked' && Math.abs(x.start - b.start) <= 240)) continue
           b.reminderTries = (b.reminderTries ?? 0) + 1; say('reminder', b)
         }
-        db.queue = db.queue.filter(e => e.date === now.date); db.waitlist = db.waitlist.filter(w => w.date >= now.date)
+        db.weddings = db.weddings.filter(w => w.date >= addDays(now.date, -KEEP_DAYS)); db.queue = db.queue.filter(e => e.date === now.date); db.waitlist = db.waitlist.filter(w => w.date >= now.date)
       })
       const { db } = await loadDatabase(store), edge = addDays(at(db).date, -KEEP_DAYS)
       const move = async <T extends { id: string; date: string }>(folder: string, old: T[]) => {
