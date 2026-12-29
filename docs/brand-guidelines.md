@@ -38,15 +38,16 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 | --- | --- | --- |
 | Pole red | #d93a22 | The pole, the "now" line, and "your turn" |
 | Pole blue | #5fa8e6 | The pole only |
-| Pole red dark | #9e2612 | Errors and buttons that cannot be undone |
+| Pole red dark | #7a1608 | Errors and buttons that cannot be undone |
 
 ### Neutrals
 
 | Name | Hex | Use |
 | --- | --- | --- |
 | White | #ffffff | The glass, fields |
-| Wall | #c6dff3 | The first colour of the page while it loads, and pictures |
-| Sky high, mid, low | #6cb4ec, #a5d2f4, #dcedfa | The sky behind everything, darkest at the top so the white clouds show |
+| Wall | #c6dff3 | Pictures and posters only |
+| Sky high, mid, low | #8d8cd6, #f4a3b5, #ffd2a1 | The sunset behind everything: lavender, rose, peach |
+| Far | #8072c0 | The face from the logo when it hangs in the sky |
 | Grey 3 | #dcdfe6 | Quiet text on ink |
 | Grey 6 | #3b3d52 | Second-rank text |
 
@@ -59,8 +60,8 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 | `--glass-sky` | Sky, 80% | The queue |
 | `--glass-dark` | Ink, 84% | Find us, the footer, messages |
 
-- Glass needs something true behind it. That is a blue sky with the pole in it, a little out of focus, and clear white clouds passing in front of the pole. No colour blobs, no glow.
-- The clouds are three drawings in `src/sky/`, made by `assets/clouds.py`. Keep them crisp: the glass does the blurring.
+- Glass needs something true behind it. That is a sunset with the pole, the face from the logo, scissors and a comb hanging in it, a little out of focus, and clear soft clouds passing in front of them. No colour blobs, no glow.
+- The clouds are drawn by `assets/clouds.py`, the face, scissors and comb by `assets/behind.mjs`; both write to `src/sky/`. Keep the clouds crisp: the glass does the blurring.
 - Only a large headline (48px or more, in ink) may stand straight on the sky. Everything smaller goes on glass.
 - One sheet blurs. What sits on it is a lighter or tinted fill, never a second blur.
 - Every sheet has a lit top edge (`--rim`) and one soft highlight from the top corner (`--sheen`).
@@ -152,9 +153,10 @@ Pages mirror from right to left; phone numbers, codes and clocks do not. Message
 | Page load | The steam clears from the mirror, once |
 | Scrolling, or a booking step | The pole turns a little |
 | Feedback | 0.14s for a press, 0.28s for something opening |
-| Opening the site, once per visit, customers only | Out of the clouds, past the pole and the name, through a cloud and into the shop, in three seconds. A tap or a key skips it |
+| A page opening | Its sheets rise one after the other, 0.6s, with a small spring |
+| Opening the site, once per visit, customers only | The barber pole pops up, spins like a drill and bores in; its red, white and blue swirl over the page; the face pops out of the middle, and the middle opens onto the site. Under four seconds, and a tap or a key skips it. No spot on the screen may change between light and dark more than three times a second, because faster flicker can hurt people with photosensitive epilepsy |
 
-The clouds are the only thing that keeps moving, slowly and one way. Customers can stop them with the button at the foot of every page, and they stand still on the desks, which stay open all day. With "reduce motion" on, there is no opening and nothing moves.
+The clouds drift and the things behind them sway. Nothing else keeps moving. Customers can stop both with the button at the foot of every page, and they stand still on the desks, which stay open all day. With "reduce motion" on, there is no opening and nothing moves.
 
 ## 7. Posts and posters
 

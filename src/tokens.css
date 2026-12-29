@@ -2,13 +2,13 @@
    Screens use the second and third layer only. Same names as docs/brand-guidelines.md. */
 :root {
   /* 1. Raw */
-  --ink: #1a1c2e; --ink-2: #2d304a; --red: #d93a22; --red-dark: #9e2612; --yellow: #ffc531; --yellow-dark: #f2b513; --sky: #a9d3f5; --pink: #f4a7b0; --mint: #7fc8a9; --pole-blue: #5fa8e6;
-  --white: #fff; --wall: #c6dff3; --sky-high: #6cb4ec; --sky-mid: #a5d2f4; --sky-low: #dcedfa; --grey-3: #dcdfe6; --grey-6: #3b3d52;
+  --ink: #1a1c2e; --ink-2: #2d304a; --red: #d93a22; --red-dark: #7a1608; --yellow: #ffc531; --yellow-dark: #f2b513; --sky: #a9d3f5; --pink: #f4a7b0; --mint: #7fc8a9; --pole-blue: #5fa8e6;
+  --white: #fff; --wall: #c6dff3; --sky-high: #8d8cd6; --sky-mid: #f4a3b5; --sky-low: #ffd2a1; --far: #8072c0; --grey-3: #dcdfe6; --grey-6: #3b3d52;
   /* Glass is white, or ink, that lets the colour behind it through. A test holds the text on it to 4.5:1 over every colour above. */
-  --glass: rgb(255 255 255 / .68); --glass-thick: rgb(255 255 255 / .78); --glass-dark: rgb(26 28 46 / .84); --glass-sky: rgb(186 221 249 / .8);
+  --glass: rgb(255 255 255 / .56); --glass-thick: rgb(255 255 255 / .7); --glass-dark: rgb(26 28 46 / .84); --glass-sky: rgb(255 226 202 / .74);
   --font: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
   --r-1: 8px; --r-2: 14px; --r-3: 28px;
-  --ease: cubic-bezier(.2, .7, .2, 1); --quick: .14s; --calm: .28s;
+  --ease: cubic-bezier(.2, .7, .2, 1); --spring: cubic-bezier(.3, 1.45, .5, 1); --quick: .14s; --calm: .28s;
 
   /* 2. Meaning */
   --bg: var(--white); --bg-soft: rgb(255 255 255 / .56); --bg-over: rgb(255 255 255 / .9); --bg-press: rgb(26 28 46 / .08); --bg-strong: var(--ink); --brand: var(--yellow); --shout: var(--red);

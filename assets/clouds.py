@@ -1,39 +1,51 @@
-# Paints the three clouds in src/sky from many soft round puffs, lit from the upper left. Needs numpy and Pillow: python3 assets/clouds.py src/sky/
+# Lights three clouds for src/sky/: a block of 3D noise shaped by round lobes, with sunlight followed through it step by step. Original artwork.
+# Needs numpy and Pillow: python3 assets/clouds.py src/sky/
 import numpy as np, sys, os
+from multiprocessing import Pool
 from PIL import Image
-def box(m,r,ax):
-    m=np.moveaxis(m,ax,0); p=np.pad(m,((r+1,r),(0,0)),'edge').cumsum(0,dtype='f8'); return np.moveaxis((p[2*r+1:]-p[:-2*r-1])/(2*r+1),0,ax)
-def blur(m,r,k=2):
-    for _ in range(k): m=box(box(m,r,0),r,1)
+def band(rng, shape, size):
+    """Noise with no grid in it: white noise with only the bumps of about one size (in cells) let through."""
+    f = np.fft.rfftn(rng.standard_normal(shape, 'f4')); k = np.sqrt(sum(q.astype('f4') ** 2 for q in np.meshgrid(np.fft.fftfreq(shape[0]), np.fft.fftfreq(shape[1]), np.fft.rfftfreq(shape[2]), indexing='ij', sparse=True))) * size
+    f *= np.exp(-(k - 1) ** 2 * 3.2); n = np.fft.irfftn(f, shape, axes=(0, 1, 2)).astype('f4'); return n / n.std()
+def soft(m, r):
+    for ax in (0, 1):
+        m = np.moveaxis(m, ax, 0); c = np.pad(m, ((r + 1, r), (0, 0)), 'edge').cumsum(0, dtype='f8'); m = np.moveaxis((c[2 * r + 1:] - c[:-2 * r - 1]) / (2 * r + 1), 0, ax)
     return m
-def noise(h,w,rng,base,oct=5):
-    out=np.zeros((h,w)); amp=1; tot=0
-    for o in range(oct):
-        c=max(3,base//2**o); g=rng.random((h//c+3,w//c+3)).astype('f4'); out+=amp*np.asarray(Image.fromarray(g).resize(((w//c+3)*c,(h//c+3)*c),Image.BICUBIC))[:h,:w]; tot+=amp; amp*=.55
-    return (out/tot-.5)*2
-def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
-def cloud(seed,W,H,lobes,name,out):
-    rng=np.random.default_rng(seed); y,x=np.mgrid[0:H,0:W].astype('f4'); base=H*.80
-    n1,n2=noise(H,W,rng,64),noise(H,W,rng,64); f1,f2=noise(H,W,rng,18,3),noise(H,W,rng,18,3); xx=x+n1*15+f1*4; yy=y+n2*15+f2*4
-    col=np.full((H,W),.30,'f8'); A=np.zeros((H,W)); puffs=[]
-    for cx,top,r in lobes:
-        cx*=W; top*=H; r*=H; puffs.append((0,cx,top+r,r))
-        for k in range(26):
-            a=rng.uniform(-.15,1.15)*np.pi; q=max(H*.07,r*rng.uniform(.26,.48)); puffs.append((1+rng.random(),cx+np.cos(a)*r*rng.uniform(.72,.98),top+r-np.sin(a)*r*rng.uniform(.72,.98),q))
-        for k in range(20):
-            q=max(H*.085,r*rng.uniform(.26,.46)); puffs.append((2+rng.random(),cx+rng.uniform(-.95,.95)*r,top+r+rng.uniform(-.55,.9)*r,q))
-        for d in np.arange(top+r,base,r*.5): puffs.append((.5,cx+rng.uniform(-.3,.3)*r,d,r*rng.uniform(.7,.95)))
-    for _,cx,cy,r in sorted(puffs):
-        cy=min(cy,base-r*.5); u=(xx-cx)/r; v=(yy-cy)/r; d=np.sqrt(u*u+v*v); a=1-smooth(.62,1.0,d)
-        if a.max()<=0: continue
-        z=np.sqrt(np.clip(1-np.minimum(d,1)**2,0,1)); lam=np.clip(-u*.42-v*.70+z*.55,0,1); depth=smooth(H*.22,base,cy); l=.46+.62*lam-.24*depth
-        k=a*.80; col=col*(1-k)+np.clip(l,0,1.05)*k; A=1-(1-A)*(1-a)
-    wide=blur(A,int(H*.05)); col=.35*blur(col,4)+.65*blur(col,13)+.10*(1-wide)-.20*smooth(H*.52,H*.84,y)+f1*.018
-    wisp=blur(A,5)*(1+f2*.10)+n1*.05*(A>.01); edge=smooth(.10,.62,wisp); edge*=1-smooth(H*.74,H*.92,y+n2*H*.05+f1*6)
-    dark,mid,lit=[np.array(c,'f4') for c in ((146,182,218),(205,226,244),(255,255,255))]; l=np.clip(col,0,1)[...,None]
-    rgb=np.where(l<.5,dark+(mid-dark)*(l/.5),mid+(lit-mid)*np.clip((l-.5)/.32,0,1))
-    im=Image.fromarray(np.dstack([rgb,edge*255]).clip(0,255).astype('u1'),'RGBA'); im=im.crop(im.getbbox()); im.save(out+name+'.webp',quality=74,alpha_quality=72,method=6); print(name,im.size,os.path.getsize(out+name+'.webp')); return im
-out=sys.argv[1]
-ims=[cloud(5,1400,680,[(.17,.50,.15),(.31,.27,.24),(.50,.12,.33),(.68,.25,.26),(.83,.47,.17)],'cloud-1',out),
-cloud(8,1500,520,[(.12,.52,.16),(.25,.34,.24),(.40,.42,.20),(.57,.16,.32),(.73,.36,.24),(.87,.54,.15)],'cloud-2',out),
-cloud(21,1000,500,[(.20,.42,.20),(.42,.14,.33),(.63,.30,.26),(.80,.50,.16)],'cloud-3',out)]
+def step(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+def cloud(job):
+    name, seed, W, H, lobes, out = job; D = int(H * .62); rng = np.random.default_rng(seed); shape = (H, W, D)
+    y, x, z = [a.astype('f4') for a in np.meshgrid(np.arange(H) / H, np.arange(W) / H, (np.arange(D) - D / 2) / H, indexing='ij', sparse=True)]
+    warp = band(rng, shape, H * .7) * .028
+    body = np.full(shape, -9, 'f4')
+    for cx, cy, r in lobes: body = np.maximum(body, 1 - np.sqrt((x - cx * W / H + warp) ** 2 + (y - cy + warp * .7) ** 2 * 1.15 + z ** 2 * 1.2) / r)
+    # Round billows with creases between them, each size sitting on the one before.
+    n = sum(amp * (np.minimum(np.abs(band(rng, shape, H * size)), 2.2) - .8) for size, amp in ((.42, .16), (.21, .105), (.105, .055), (.052, .028), (.026, .013)))
+    base = .80; flat = step(0, 1, (base + .06 - y - warp * 1.4) / .17)
+    d = step(.0, .20, body * .9 + n) * flat
+    # Light comes from the upper left and a little in front; each cell is as bright as the cloud between it and the sun lets it be.
+    k = 15. / H; sun = np.zeros(shape, 'f4'); T = np.zeros((W, D), 'f4')
+    for j in range(H):
+        T = np.roll(np.roll(T, 1, 0), -1, 1) if j % 2 else np.roll(T, 1, 0)
+        if j % 6 == 0: T = (T * 2 + np.roll(T, 1, 0) + np.roll(T, -1, 0)) / 4
+        sun[j] = np.exp(-T * .62) * .74 + np.exp(-T * .13) * .26; T = T * .994 + d[j] * k * 1.5
+    up = 1 - step(.15, base, y)
+    a = np.zeros((H, W), 'f4'); lit = np.zeros((H, W), 'f4'); sky = np.zeros((H, W), 'f4'); far = np.zeros((H, W), 'f4'); left = np.ones((H, W), 'f4')
+    for q in range(D):
+        o = 1 - np.exp(-d[:, :, q] * k * 3.4); w = left * o; lit += w * sun[:, :, q]; sky += w * (up[:, :, 0] if up.shape[2] == 1 else up[:, :, q]); left *= 1 - o; far += w * q
+    a = 1 - left; s = lit / np.maximum(a, 1e-4); u = sky / np.maximum(a, 1e-4)
+    # The shape of the nearest side gives the shaded parts their folds back.
+    q = soft(np.where(a > .05, far / np.maximum(a, 1e-4), D * .5), 8); dy, dx = np.gradient(q); m = np.sqrt(1 + dx * dx + dy * dy); face = np.clip((.5 + (.45 * dx + .75 * dy) * .8) / m, 0, 1)
+    v = np.clip((np.clip(s * 1.18, 0, 1) ** .8) * .93 + face * .2 - .03, 0, 1); a = a * step(.2, .55, soft(a, 10))
+    low, mid, high = [np.array(c, 'f4') for c in PAL]
+    v = v[..., None]; rgb = np.where(v < .5, low + (mid - low) * (v / .5), mid + (high - mid) * ((v - .5) / .5)); rgb = rgb + (np.array(GLOW, 'f4') - rgb) * ((1 - u)[..., None] * .34)
+    al = step(.02, .93, a) * 255
+    im = Image.fromarray(np.dstack([rgb, al]).clip(0, 255).astype('u1'), 'RGBA'); im = im.crop(im.getchannel('A').point(lambda p: 255 if p > 6 else 0).getbbox())
+    im = im.resize((round(im.width * SCALE), round(im.height * SCALE)), Image.LANCZOS); im.save(out + name + '.webp', quality=76, alpha_quality=80, method=6); return name, im.size, os.path.getsize(out + name + '.webp')
+# Sunset: violet in the shade, rose in between, warm white in the sun, peach from below.
+PAL = ((158, 128, 186), (248, 190, 194), (255, 249, 240)); GLOW = (255, 178, 150); SCALE = 2.4
+if __name__ == '__main__':
+    out = sys.argv[1]; seed = [int(x) for x in sys.argv[2:5]] or [12, 4, 33]
+    jobs = [('cloud-1', seed[0], 560, 260, [(.15, .66, .15), (.27, .57, .22), (.40, .47, .27), (.53, .42, .30), (.66, .52, .26), (.78, .62, .19), (.87, .68, .12), (.5, .66, .26), (.36, .66, .23), (.64, .66, .24)], out),
+            ('cloud-2', seed[1], 620, 210, [(.12, .67, .16), (.19, .63, .19), (.28, .58, .22), (.38, .63, .2), (.48, .53, .26), (.58, .45, .29), (.69, .56, .24), (.79, .63, .2), (.86, .67, .15), (.44, .7, .18), (.62, .68, .22)], out),
+            ('cloud-3', seed[2], 400, 210, [(.17, .66, .15), (.30, .56, .22), (.44, .46, .27), (.58, .52, .25), (.71, .61, .2), (.83, .68, .13), (.5, .68, .2), (.35, .68, .18)], out)]
+    with Pool(3) as p: [print(*r) for r in p.map(cloud, jobs)]

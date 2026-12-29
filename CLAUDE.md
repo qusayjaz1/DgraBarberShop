@@ -7,7 +7,7 @@ Many barber shops in one app: a finder, booking, walk-in queue, wedding requests
 - **Names the owner types** (services, cuts, products, shop) have three fields: `name`, `nameAr`, `nameHe`. Show them with `say()` from `shared/lang.ts`, which falls back to English.
 - **Right to left:** use `inline-start` and `inline-end`, never left and right. Wrap people's names in `<bdi>`. Phone numbers and codes stay `dir="ltr"`. Only arrows flip (`.flip`).
 - **Look:** `docs/brand-guidelines.md`. Colours come from `src/tokens.css`; screens use its second and third layer. Only a whole sheet of glass blurs; what sits on it is a plain fill. Never fade a parent of a glass sheet (`opacity`, `filter`): the frost inside it stops working.
-- **Sky and opening:** `src/scene.tsx`. Move clouds with `transform` only, keep them still on the desks, and leave the stop button and "reduce motion" working.
+- **Sky and opening:** `src/scene.tsx`, and `src/drill.ts` draws the opening for any moment `t`. Move the sky with `transform` only, keep it still on the desks, and leave the stop button and "reduce motion" working. Never make the stripes faster: red and white flicker is dangerous. `node --no-warnings assets/flash-check.cjs` must say safe for every screen.
 - **Money:** whole numbers in the shop's currency. A gift card is income on the day it is sold, not when it is used.
 - **Saved data:** a new field needs a default in `upgrade()` in `server/db.ts`, so an existing shop opens unchanged.
 - **Shops:** each one is its own `Database` under its own store key, with its own tokens. `server/platform.ts` alone knows there are several; `server/api.ts` never reads another shop. Link inside a shop with `Link` or `href()` from `src/lib/router.ts`, never a typed path.

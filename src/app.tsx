@@ -1,6 +1,5 @@
-import { motion } from 'motion/react'
 import { Store } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Book } from './customer/book.tsx'
 import { Home } from './customer/home.tsx'
 import { My } from './customer/my.tsx'
@@ -16,7 +15,7 @@ import { Join } from './platform/join.tsx'
 import { Shops } from './platform/shops.tsx'
 import { Visits } from './platform/visits.tsx'
 import { Opening, Scene, SkyButton } from './scene.tsx'
-import { Button, ease, LangPicker, Link } from './ui.tsx'
+import { Button, LangPicker, Link } from './ui.tsx'
 
 const Staff = lazy(() => import('./staff/staff.tsx'))
 const Admin = lazy(() => import('./platform/admin.tsx'))
@@ -35,9 +34,7 @@ export function App() {
 
 /** Moves but never fades: glass inside something see-through has nothing to blur. */
 function Main({ k, children }: { k: string; children: ReactNode }) {
-  const first = useRef(true)
-  useEffect(() => { first.current = false }, [])
-  return <motion.main key={k} initial={first.current ? false : { y: 14 }} animate={{ y: 0 }} transition={{ duration: .28, ease }}>{children}</motion.main>
+  return <main key={k}>{children}</main> // a new key makes its sheets rise again, see `rise` in the styles
 }
 
 const titles: Partial<Record<Page, Word>> = { my: 'myBooking', queue: 'queue', book: 'book', weddings: 'weddings' }
