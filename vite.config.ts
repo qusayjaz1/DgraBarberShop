@@ -27,6 +27,13 @@ function localApi(): Plugin {
   }
 }
 
+/** The demo is one page: no icon files, and a description for search. */
+const demoPage: Plugin = {
+  name: 'demo-page',
+  transformIndexHtml: html => html.replace(/<link rel="(icon|apple-touch-icon|manifest)"[^>]*>\n?/g, '').replace('</title>', `</title>
+<meta name="claude:search" content="Clickable demo of a barber shop app with made-up sample data, in English and Arabic. Switch between customer, barber and owner at the top. Customers book a chair, pick a fade height, join the walk-in queue and change a booking. Staff run chairs, calendar, clients, checkout, revenue, messages and shop settings.">`),
+}
+
 export default defineConfig(({ mode }) => mode === 'demo'
-  ? { define: { __DEMO__: 'true' }, plugins: [react(), viteSingleFile()], publicDir: false, build: { outDir: 'dist-demo', assetsInlineLimit: 1e8 } }
+  ? { define: { __DEMO__: 'true' }, plugins: [react(), demoPage, viteSingleFile()], publicDir: false, build: { outDir: 'dist-demo', assetsInlineLimit: 1e8 } }
   : { define: { __DEMO__: 'false' }, plugins: [react(), localApi()], test: { environment: 'node' } } as any)
