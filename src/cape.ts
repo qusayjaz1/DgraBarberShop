@@ -31,7 +31,7 @@ void main() {
    gl_FragColor = vec4(pow(c, vec3(1. / 2.2)), 1.);
 }`
 
-export interface Cape { draw(t: number): void; end(): void }
+export interface Cape { draw(t: number, shadow?: boolean): void; end(): void }
 /** `side` is 1 when the page reads from left to right, and -1 when it reads from right to left. Null without a graphics chip: then the page just opens. */
 export function cape(canvas: HTMLCanvasElement, badge: Path2D, side: 1 | -1): Cape | null {
   const g = canvas.getContext('webgl', { antialias: true, premultipliedAlpha: true, alpha: true }); if (!g || !g.getExtension('OES_element_index_uint')) return null
@@ -98,13 +98,13 @@ export function cape(canvas: HTMLCanvasElement, badge: Path2D, side: 1 | -1): Ca
   g.enable(g.DEPTH_TEST); g.depthFunc(g.LESS); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.clearColor(0, 0, 0, 0); g.uniform2f(at('whole'), long, H); g.uniform1f(at('side'), side)
   const view = at('view'), light = at('light')
   return {
-    draw(t) {
+    draw(t, shadow = true) {
       while (now < t) step()
       normals(); for (const f of send) f()
       g.viewport(0, 0, canvas.width, canvas.height); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT)
       // The lamp comes on once and swings a little, so its shine runs over the satin and the gold.
       g.uniform2f(light, -1.5 + 2.1 * soft(part(t, .1, 1.5)), soft(part(t, .05, .75)))
-      if (t > GO) for (const far of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) { g.uniform4f(view, A, far, 0, 0); g.drawElements(g.TRIANGLES, tri.length, g.UNSIGNED_INT, 0) }
+      if (t > GO && shadow) for (const far of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) { g.uniform4f(view, A, far, 0, 0); g.drawElements(g.TRIANGLES, tri.length, g.UNSIGNED_INT, 0) }
       g.uniform4f(view, A, 0, part(t, GO, GO + .3), 0); g.drawElements(g.TRIANGLES, tri.length, g.UNSIGNED_INT, 0)
     },
     end() { g.getExtension('WEBGL_lose_context')?.loseContext() },

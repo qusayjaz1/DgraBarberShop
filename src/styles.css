@@ -43,8 +43,8 @@ a { color: inherit; text-underline-offset: 3px } button, input, select, textarea
 
 /* The opening. `src/cape.ts` moves and draws the cape. The page waits, already in place, until the cape comes off. */
 .open-cape { position: fixed; inset: 0; z-index: 90; overflow: hidden; background: var(--cape) } .open-cape canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100% }
-/* Nobody can see the sky under the cape, and drawing it there costs frames. */
-.covered .scene { visibility: hidden }
+/* Nobody can see the page under the cape, and drawing it there costs frames. */
+.covered .scene, .covered main, .covered header { visibility: hidden }
 .opening main, .opening main * { animation-play-state: paused !important }
 @media (max-width: 860px) { .pole { inset-inline-start: 58%; inline-size: 36vw } .thing-1 { inset-inline-start: 0; inset-block-start: 37%; inline-size: 27vw } .thing-2 { inset-inline-start: 20%; inset-block-start: 72%; inline-size: 18vw } .thing-3 { inset-inline-start: 30%; inset-block-start: 38%; inline-size: 23vw } }
 /* At the desk it stands upright behind the side bar, out of the way of the numbers. */

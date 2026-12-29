@@ -44,10 +44,13 @@ export function Opening() {
     const cloth = cape(el, new Path2D(HEAD), lang === 'en' ? 1 : -1)
     if (!cloth) return done()
     root.classList.add('opening', 'covered'); kept(() => { sessionStorage.setItem('opened', '1'); return null })
-    let t = 0, last = 0, frame = 0
+    let t = 0, last = 0, frame = 0, count = 0, spent = 0, cuts = 0
     const next = (now: number) => {
       // A slow moment while the app loads holds the picture instead of skipping part of it.
-      t += last ? Math.min(.05, (now - last) / 1000) : 0; last = now; cloth.draw(t)
+      const took = last ? (now - last) / 1000 : 0; t += Math.min(cuts ? .08 : .05, took); last = now
+      // Too slow for this device: fewer dots, which nobody sees on moving cloth, and in the end no shadow.
+      if (took) { count++; spent += took } if (count === 5) { if (spent > .17 && cuts < 3) { cuts++; el.width = Math.round(el.width * .62); el.height = Math.round(el.height * .62) } count = spent = 0 }
+      cloth.draw(t, cuts < 2)
       if (el.parentElement) el.parentElement.style.background = 'none' // plain cloth colour until the first picture is there
       if (t > PULL) root.classList.remove('covered') // the sky wakes up just before it can be seen
       if (t >= ARRIVE) root.classList.remove('opening')
