@@ -5,6 +5,7 @@ import type { CustomerBooking, FadeHeight } from '../../shared/types.ts'
 import { hhmm } from '../../shared/time.ts'
 import { canFade, tileOf } from '../heads.ts'
 import { api } from '../lib/api.ts'
+import { useInnerSwipe } from '../lib/drag.ts'
 import { remembered, tickets, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
 import { go, handoff } from '../lib/router.ts'
@@ -35,6 +36,8 @@ export function Book() {
   const ready = [mine.length > 0, !!barberId && (barberId === 'any' || able.some(b => b.id === barberId)), when.start !== null, true][step]
   const move = (to: number) => { setDir(to > step ? 1 : -1); setStep(to) }
   const forward = () => { if (step === 0 && !named) { setTried(true); return } setTried(false); move(step === 0 && start.barberId === barberId && able.some(b => b.id === barberId) ? 2 : step + 1) }
+  // A swipe turns the steps, and only as far as the buttons would.
+  useInnerSwipe(way => { if (done) return false; if (way < 0) { if (!step) return false; move(step - 1) } else if (step < 3 && ready) forward(); return true })
   const point = (id: string) => {
     const from = cut?.serviceId, to = id === styleId ? undefined : c.styles.find(x => x.id === id)!
     setStyle(to ? id : ''); setServices(l => [...(to ? [to.serviceId] : []), ...l.filter(x => x !== from && x !== to?.serviceId)])

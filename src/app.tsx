@@ -1,4 +1,4 @@
-import { Store } from 'lucide-react'
+import { CalendarPlus, House, Store, Ticket, UsersRound } from 'lucide-react'
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Book } from './customer/book.tsx'
 import { Home } from './customer/home.tsx'
@@ -7,6 +7,7 @@ import { Queue } from './customer/queue.tsx'
 import { Weddings } from './customer/weddings.tsx'
 import { With } from './customer/with.tsx'
 import { ShopProvider, useShop } from './lib/data.tsx'
+import { useSwipe } from './lib/drag.ts'
 import { useI18n, type Word } from './lib/i18n.tsx'
 import { go, isOpenPage, shopKey, usePage, useRoute, type Page } from './lib/router.ts'
 import { Mark, Wordmark } from './logo.tsx'
@@ -15,7 +16,7 @@ import { Join } from './platform/join.tsx'
 import { Shops } from './platform/shops.tsx'
 import { Visits } from './platform/visits.tsx'
 import { Opening, Scene, SkyButton } from './scene.tsx'
-import { Button, LangPicker, Link } from './ui.tsx'
+import { Button, LangPicker, Link, TabBar } from './ui.tsx'
 
 const Staff = lazy(() => import('./staff/staff.tsx'))
 const Admin = lazy(() => import('./platform/admin.tsx'))
@@ -33,8 +34,8 @@ export function App() {
 }
 
 /** Moves but never fades: glass inside something see-through has nothing to blur. */
-function Main({ k, children }: { k: string; children: ReactNode }) {
-  return <main key={k}>{children}</main> // a new key makes its sheets rise again, see `rise` in the styles
+function Main({ k, children, swipe }: { k: string; children: ReactNode; swipe?: (e: React.PointerEvent<HTMLElement>) => void }) {
+  return <main key={k} onPointerDown={swipe}>{children}</main> // a new key makes its sheets rise again, see `rise` in the styles
 }
 
 const titles: Partial<Record<Page, Word>> = { my: 'myBooking', queue: 'queue', book: 'book', weddings: 'weddings' }
@@ -43,23 +44,27 @@ function Customer() {
   const barber = c.barbers.find(b => b.id === id), title = page === 'with' && barber ? i.of(barber) : titles[page] ? t(titles[page]) : ''
   useEffect(() => { document.title = title ? `${title} | ${shop}` : shop }, [title, shop])
   useEffect(() => { if (lost) go('shops', {}, {}, true) }, [lost])
+  const tabs = [{ page: 'home', word: 'home', icon: House }, ...(c.live ? [{ page: 'book', word: 'book', icon: CalendarPlus } as const] : []), ...(c.live && c.queue.open ? [{ page: 'queue', word: 'tabLine', icon: UsersRound } as const] : []), { page: 'my', word: 'myBooking', icon: Ticket }] as const
+  // While booking, only the sheet moves: the bar with the price stays put.
+  const swipe = useSwipe(i.rtl, way => { const at = tabs.findIndex(x => x.page === page), to = at >= 0 && tabs[at + way]; if (to) go(to.page) }, '.booking-main')
   if (lost) return <Wait />
   return (
-    <div className={`site on-${page}`}>
+    <div className={`site tabbed on-${page}`}>
       <header className="top">
         <Link to="home" className="logo"><Wordmark name={shop} /></Link>
         <nav>
           {many && <Link to="shops" className="to-shops" aria-label={t('allShops')}><Store size={19} aria-hidden="true" /><span>{t('allShops')}</span></Link>}
-          <Link to="my" aria-current={page === 'my' ? 'page' : undefined}>{t('myBooking')}</Link>
+          <Link to="my" className="to-my" aria-current={page === 'my' ? 'page' : undefined}>{t('myBooking')}</Link>
           <LangPicker />
           {page !== 'book' && c.live && <Link to="book" className="btn btn-main btn-small">{t('book')}</Link>}
         </nav>
       </header>
-      <Main k={page + id}>
+      <Main k={page + id} swipe={swipe}>
         {!c.live && page !== 'my' && <p className="closed-note" role="status">{t('notLiveNote')}</p>}
         {page === 'book' && c.live ? <Book /> : page === 'my' ? <My /> : page === 'queue' ? <Queue /> : page === 'weddings' && c.packages.length > 0 ? <Weddings /> : page === 'with' && barber ? <With key={id} b={barber} /> : <Home />}
       </Main>
       <footer className="foot"><span className="foot-name"><Mark size={30} />{shop}</span><span className="row"><SkyButton /><Link to="staff">{t('staff')}</Link></span></footer>
+      {page !== 'book' && <TabBar label={shop} tabs={tabs.map(x => ({ key: x.page, label: t(x.word), icon: x.icon, on: x.page === page, to: x.page }))} />}
     </div>
   )
 }

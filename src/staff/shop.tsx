@@ -4,6 +4,7 @@ import { arts, onWall } from '../../shared/cuts.ts'
 import { langs } from '../../shared/lang.ts'
 import type { Lang, Package, Product, Service, Settings, StaffBarber, Style, TemplateKey } from '../../shared/types.ts'
 import { api, setToken } from '../lib/api.ts'
+import { useInnerSwipe } from '../lib/drag.ts'
 import { useI18n, type Word } from '../lib/i18n.tsx'
 import { Area, Button, Confirm, CutPic, Face, Field, ProductPic, Segments, Select, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
 import { tileOf } from '../heads.ts'
@@ -20,6 +21,8 @@ import { useAct, useStaff } from './state.tsx'
 const tabs = ['tabCuts', 'tabServices', 'tabProducts', 'tabTeam', 'tabHours', 'tabPackages', 'tabReviews', 'tabPhotos', 'tabSettings', 'tabShare'] as const
 export function Shop() {
   const { t } = useI18n(), [tab, setTab] = useState<typeof tabs[number]>(() => tabs.find(x => x === handoff.code) ?? 'tabCuts')
+  // A swipe goes through these tabs first, and past the ends to the pages around them.
+  useInnerSwipe(way => { const to = tabs[tabs.indexOf(tab) + way]; if (to) setTab(to); return !!to })
   const Tab = { tabCuts: Cuts, tabServices: Services, tabProducts: Products, tabTeam: Team, tabHours: Hours, tabPackages: Packages, tabReviews: Reviews, tabPhotos: Photos, tabSettings: SettingsForm, tabShare: Share }[tab]
   return <><header className="desk-head"><h1>{t('shop')}</h1></header><Segments label={t('shop')} value={tab} onChange={setTab} options={tabs.map(value => ({ value, label: t(value) }))} /><div className="tab" key={tab}><Tab /></div></>
 }

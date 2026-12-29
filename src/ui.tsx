@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Globe, X } from 'lucide-react'
+import { Check, ChevronsRight, Globe, X, type LucideIcon } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { FadeHeight } from '../shared/types.ts'
 import { langOf, langs } from '../shared/lang.ts'
+import { along, follow, reveal, slid, tick, useTabDrag } from './lib/drag.ts'
 import { useI18n } from './lib/i18n.tsx'
 import { go, href, type At, type Page } from './lib/router.ts'
 import { bigHead, goodsPicture, headPicture } from './pictures.ts'
@@ -38,15 +39,71 @@ export const Toggle = ({ label, on, onChange }: { label: string; on: boolean; on
   <label className="toggle"><input type="checkbox" role="switch" checked={on} onChange={e => onChange(e.target.checked)} /><span className="track" aria-hidden="true" /><span>{label}</span></label>
 )
 export function Segments<T extends string>({ value, onChange, options, label }: { value: T | ''; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
-  const id = useId()
+  const id = useId(), box = useRef<HTMLDivElement>(null), at = options.findIndex(o => o.value === value), drag = useTabDrag(box, 'button', n => onChange(options[n].value), at), shown = options[drag.over ?? at]?.value
+  // Chosen by a swipe, a tab can still be out of sight.
+  useEffect(() => { const el = box.current?.children[at]; if (el) reveal(box.current!, el) }, [at])
   return (
-    <div className="segments" role="group" aria-label={label}>
+    <div className="segments" role="group" aria-label={label} ref={box} onPointerDown={drag.onPointerDown} onDragStart={drag.onDragStart}>
       {options.map(o => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
-          {o.value === value && <motion.span layoutId={id} className="thumb" transition={{ duration: .28, ease }} />}<span>{o.label}</span>
+        <button key={o.value} type="button" aria-pressed={o.value === value} className={o.value === shown ? 'under' : ''} onClick={() => onChange(o.value)}>
+          {o.value === shown && <motion.span layoutId={id} className="thumb" transition={{ duration: .28, ease }} />}<span>{o.label}</span>
         </button>
       ))}
     </div>
+  )
+}
+
+/** The bar of tabs at the bottom of a phone. Tap one, or slide a finger along the bar and let go. */
+export interface Tab { key: string; label: string; icon: LucideIcon; on: boolean; to?: Page; onTap?: () => void; badge?: number }
+export function TabBar({ tabs, label }: { tabs: Tab[]; label: string }) {
+  const box = useRef<HTMLElement>(null), drag = useTabDrag(box, 'a, button', n => box.current?.querySelectorAll<HTMLElement>('a, button')[n]?.click())
+  return (
+    <motion.nav layoutRoot className="tabbar" aria-label={label} ref={box} style={{ '--n': tabs.length } as object} onPointerDown={drag.onPointerDown} onDragStart={drag.onDragStart as never}>
+      {tabs.map((x, n) => {
+        const lit = drag.over === null ? x.on : drag.over === n, current = x.on ? 'page' as const : undefined
+        const inside = <>{lit && <motion.span layoutId="tab" className="tab-thumb" transition={{ duration: .24, ease }} />}<x.icon size={20} aria-hidden="true" /><span>{x.label}</span>{!!x.badge && <em className="num">{x.badge}</em>}</>
+        return x.to ? <Link key={x.key} to={x.to} aria-current={current} className={lit ? 'under' : ''}>{inside}</Link> : <button key={x.key} type="button" aria-current={current} className={lit ? 'under' : ''} onClick={x.onTap}>{inside}</button>
+      })}
+    </motion.nav>
+  )
+}
+
+/** Takes a payment by dragging the knob to the end, so a stray touch never does. Two taps, or Enter twice, do the same for anyone who cannot drag. */
+export function SlidePay({ amount, onPay, busy, disabled }: { amount: string; onPay: () => Promise<boolean>; busy?: boolean; disabled?: boolean }) {
+  const { t, rtl } = useI18n(), ref = useRef<HTMLButtonElement>(null), [armed, setArmed] = useState(0), [state, setState] = useState<'' | 'busy' | 'paid'>(''), dragged = useRef(false), stop = useRef<() => void>(undefined), later = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => { stop.current?.(); clearTimeout(later.current) }, [])
+  useEffect(() => setArmed(0), [amount, disabled])
+  const track = () => ref.current!.clientWidth - 64
+  const put = (at: number, live?: boolean) => { const s = ref.current?.style; if (!s) return; s.setProperty('--at', at + 'px'); s.setProperty('--part', String(at / Math.max(1, track()))); ref.current!.classList.toggle('held', !!live) }
+  const pay = async () => {
+    clearTimeout(later.current); setArmed(0)
+    if (ref.current!.form?.reportValidity() === false) return put(0)
+    put(track()); setState('busy')
+    const ok = await onPay()
+    if (!ref.current) return
+    if (!ok) { setState(''); put(0); return }
+    tick(24); setState('paid'); later.current = setTimeout(() => { setState(''); put(0) }, 900)
+  }
+  return (
+    <button ref={ref} type="button" className="slide-pay" disabled={disabled || busy || state !== ''} aria-busy={state === 'busy' || undefined} onBlur={() => setArmed(0)}
+      onPointerDown={e => {
+        if (e.button !== 0) return
+        const far = track(); let at = 0, end = false
+        dragged.current = false; stop.current?.()
+        stop.current = follow(e, {
+          move: x => { const dx = x.clientX - e.clientX; if (!dragged.current && Math.abs(dx) < 6) return; dragged.current = true; at = along(dx, far, rtl); put(at, true); if (slid(at, far) !== end) { end = !end; if (end) tick() } },
+          end: x => { if (!dragged.current) return; setTimeout(() => { dragged.current = false }, 60); if (x && slid(at, far)) void pay(); else put(0) },
+        })
+      }}
+      onClick={() => {
+        if (dragged.current) return
+        // A double tap by mistake is not two decisions.
+        if (armed) { if (Date.now() - armed > 350) void pay(); return }
+        setArmed(Date.now()); clearTimeout(later.current); later.current = setTimeout(() => setArmed(0), 5000)
+      }}>
+      <span className="slide-fill" aria-hidden="true" /><span className="slide-say num" aria-live="polite">{t(armed ? 'tapAgainPay' : 'slidePay', { n: amount })}</span>
+      <span className="slide-knob" aria-hidden="true">{state === 'busy' ? <span className="spin" /> : state === 'paid' ? <Check size={26} /> : <ChevronsRight size={26} className="flip" />}</span>
+    </button>
   )
 }
 
@@ -54,10 +111,21 @@ export function Segments<T extends string>({ value, onChange, options, label }: 
 export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null), { t } = useI18n(), id = useId()
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close() }, [])
+  /** On a phone the sheet goes away the way it came: pulled down by its top. */
+  const pull = (e: React.PointerEvent) => {
+    const d = ref.current!
+    if (e.pointerType === 'mouse' || innerWidth > 640 || (e.target as Element).closest('button')) return
+    let y = 0
+    const put = (calm: string) => { d.style.transition = calm; d.style.translate = y ? `0 ${y}px` : '' }
+    follow(e, {
+      move: x => { y = Math.max(0, x.clientY - e.clientY); put('none') },
+      end: x => { const gone = x && (y > 120 || (y > 40 && y / Math.max(1, x.timeStamp - e.timeStamp) > .6)); if (gone) { onClose(); requestAnimationFrame(() => { y = 0; if (d.isConnected) put('') }) } else { y = 0; put('translate .28s cubic-bezier(.2, .7, .2, 1)') } },
+    })
+  }
   return (
     <dialog ref={ref} className={wide ? 'sheet wide' : 'sheet'} aria-labelledby={id} onCancel={e => { e.preventDefault(); onClose() }} onMouseDown={e => { if (e.target === ref.current) onClose() }}>
       <div className="sheet-body">
-        <header><h2 id={id}>{title}</h2><button type="button" className="icon-btn" aria-label={t('close')} onClick={onClose}><X size={20} /></button></header>
+        <header onPointerDown={pull}><h2 id={id}>{title}</h2><button type="button" className="icon-btn" aria-label={t('close')} onClick={onClose}><X size={20} /></button></header>
         {children}
       </div>
     </dialog>

@@ -6,7 +6,7 @@ import { api } from '../lib/api.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Status } from '../customer/my.tsx'
 import { tileOf } from '../heads.ts'
-import { Area, Button, Confirm, CutPic, Field, Select, Sheet, Toggle } from '../ui.tsx'
+import { Area, Button, Confirm, CutPic, Field, Select, Sheet, SlidePay, Toggle } from '../ui.tsx'
 import { basketItems, basketTotal, PayWith, Qty, type Basket } from './counter.tsx'
 import { useAct, useStaff, whatsappLink } from './state.tsx'
 
@@ -27,6 +27,13 @@ function Body({ b, onClose }: { b: Booking; onClose: () => void }) {
   const others = b.group ? s.bookings.filter(x => x.group === b.group && x.id !== b.id && x.status !== 'cancelled') : []
   const wedding = b.wedding ? s.weddings.find(w => w.id === b.wedding) : undefined, [ahead, setAhead] = useState(String(wedding?.offer?.deposit || ''))
   const checkCard = () => act.run(async () => setCard(await api('GET', 'staff/gifts/' + encodeURIComponent(code))))
+  const pay = async () => {
+    // A code nobody checked yet changes the sum, so it is checked first and the new sum is shown.
+    if (!free && code && !card) { await checkCard(); return false }
+    const ok = await go({ action: 'finish', payment: { amount: Number(amount) || 0, tip: Number(tip) || 0, method, free, giftCode: card?.code, giftAmount: card ? covered : undefined }, products: basketItems(basket) })
+    if (!ok) setCard(null)
+    return ok
+  }
   return (
     <Sheet title={b.name} onClose={onClose}>
       <div className="bs-top">{b.cut && <span className="bs-cut" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span>}<p className="grow"><b className="num">{i.date(b.date, { weekday: 'short', day: 'numeric', month: 'short' })}{t('comma')}<bdi dir="ltr">{i.time(b.start)}–{i.time(b.end)}</bdi></b><br />{i.names(b.items)}{t('comma')}{i.of(s.barbers.find(x => x.id === b.barberId))}{b.cut && <><br />{t('cutWanted')}: {i.of(b.cut)}{b.cut.fade && <>{t('comma')}{t(b.cut.fade)}</>}</>}{b.series && <><br />{t('standing')}</>}{others.length > 0 && <><br />{t('people')}: {others.map((x, k) => <span key={x.id}>{k > 0 && t('comma')}<bdi>{x.name}</bdi></span>)}</>}</p><Status s={b.status} /></div>
@@ -36,11 +43,11 @@ function Body({ b, onClose }: { b: Booking; onClose: () => void }) {
       {b.payment && <p className="num">{t('paid', { n: money(b.payment.amount) })}{b.payment.tip > 0 && <>{t('comma')}{t('tip')} {money(b.payment.tip)}</>}{t('comma')}{t(b.payment.method)}{b.payment.gift && <>{t('comma')}{t('giftCard')} <bdi dir="ltr">{b.payment.gift.code}</bdi> ({money(b.payment.gift.amount)})</>}</p>}
 
       {b.status === 'booked' && view === '' && <div className="row"><Button busy={act.busy} onClick={() => go({ action: 'start' })}>{t('start')}</Button><Button kind="line" onClick={() => setView('pay')}>{t('finish')}</Button><Button kind="line" onClick={() => setView('move')}>{t('move')}</Button>{!b.deposit && (wedding || b.price >= 200) && <Button kind="line" onClick={() => setView('deposit')}>{t('takeDeposit')}</Button>}<Button kind="line" busy={act.busy} onClick={() => go({ action: 'noshow' })}>{t('noShow')}</Button><Button kind="quiet" className="bad" busy={act.busy} onClick={() => more ? setEnding(true) : go({ action: 'cancel' }, t('cancelled'))}>{t('cancelBooking')}</Button></div>}
-      {view === 'deposit' && b.status === 'booked' && !b.deposit && <form className="panel stack" onSubmit={e => { e.preventDefault(); void go({ action: 'deposit', amount: Number(ahead), method }, t('saved'), true).then(ok => { if (ok) setView('') }) }}><h3>{t('takeDeposit')}</h3><Field label={t('amount')} type="number" inputMode="numeric" min={1} max={b.price} required dir="ltr" value={ahead} onChange={e => setAhead(e.target.value)} /><PayWith value={method} onChange={setMethod} /><div className="row end"><Button kind="line" onClick={() => setView('')}>{t('back')}</Button><Button type="submit" busy={act.busy} disabled={!Number(ahead)}>{t('takePayment', { n: money(Number(ahead) || 0) })}</Button></div></form>}
+      {view === 'deposit' && b.status === 'booked' && !b.deposit && <form className="panel stack" onSubmit={e => e.preventDefault()}><h3>{t('takeDeposit')}</h3><Field label={t('amount')} type="number" inputMode="numeric" min={1} max={b.price} required dir="ltr" value={ahead} onChange={e => setAhead(e.target.value)} /><PayWith value={method} onChange={setMethod} /><SlidePay amount={money(Number(ahead) || 0)} busy={act.busy} disabled={!Number(ahead)} onPay={() => go({ action: 'deposit', amount: Number(ahead), method }, t('saved'), true).then(ok => { if (ok) setView(''); return ok })} /><div><Button kind="line" onClick={() => setView('')}>{t('back')}</Button></div></form>}
       {view === 'move' && <form className="panel stack" onSubmit={e => { e.preventDefault(); void go({ action: 'move', date, start: minutes(time), barberId }, t('moved')) }}>
         <div className="grid2"><Field label={t('date')} type="date" value={date} onChange={e => setDate(e.target.value)} required /><Field label={t('time')} type="time" step={300} value={time} onChange={e => setTime(e.target.value)} required />{owner && <Select label={t('barber')} value={barberId} onChange={setBarber} options={s.barbers.filter(x => x.active).map(x => ({ value: x.id, label: i.of(x) }))} />}</div>
         <div className="row end"><Button kind="line" onClick={() => setView('')}>{t('back')}</Button><Button type="submit" busy={act.busy}>{t('move')}</Button></div></form>}
-      {view === 'pay' && (b.status === 'inChair' || b.status === 'booked') && <form className="panel stack" onSubmit={e => { e.preventDefault(); if (!free && code && !card) { void checkCard(); return } void go({ action: 'finish', payment: { amount: Number(amount) || 0, tip: Number(tip) || 0, method, free, giftCode: card?.code, giftAmount: card ? covered : undefined }, products: basketItems(basket) }).then(ok => { if (!ok) setCard(null) }) }}>
+      {view === 'pay' && (b.status === 'inChair' || b.status === 'booked') && <form className="panel stack" onSubmit={e => e.preventDefault()}>
         <h3>{t('checkout')}</h3>
         {c && every > 0 && c.stamps >= every && !paid && <Toggle label={t('freeCut')} on={free} onChange={setFree} />}
         <div className="grid2"><Field label={t('amount')} type="number" inputMode="numeric" min={paid} value={free ? '0' : amount} disabled={free} onChange={e => setAmount(e.target.value)} dir="ltr" /><Field label={t('tip')} type="number" inputMode="numeric" min={0} value={tip} placeholder="0" onChange={e => setTip(e.target.value)} dir="ltr" /></div>
@@ -48,7 +55,7 @@ function Body({ b, onClose }: { b: Booking; onClose: () => void }) {
         {!free && <details><summary>{t('giftCard')}</summary><div className="gift-use"><Field label={t('giftCodeLabel')} value={code} dir="ltr" className="code-input" autoComplete="off" maxLength={12} onChange={e => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); setCard(null) }} /><Button kind="line" busy={act.busy} disabled={code.length < 6} onClick={() => void checkCard()}>{t('checkGift')}</Button></div>{card && <p role="status">{t('giftLeft', { n: money(card.balance) })}{covered > 0 && <><br />{t('giftCovers', { n: money(covered) })}</>}</p>}</details>}
         {paid > 0 && <p className="num">{t('depositPaid', { n: money(paid) })}</p>}
         <PayWith value={method} onChange={setMethod} />
-        <Button type="submit" busy={act.busy}>{t('takePayment', { n: money(total) })}</Button></form>}
+        <SlidePay amount={money(total)} busy={act.busy} onPay={pay} /></form>}
       {(b.status === 'inChair' || b.status === 'done' || b.status === 'noshow') && <button type="button" className="text-btn" onClick={() => go({ action: 'undo' }, undefined, true)}>{t('undo')}</button>}
 
       {b.phone && <div className="row"><a className="btn btn-line btn-small" href={'tel:' + b.phone.replace(/[^\d+]/g, '')}><Phone size={16} /><bdi dir="ltr">{b.phone}</bdi></a><a className="btn btn-line btn-small" href={whatsappLink(b.customerId)} target="_blank" rel="noreferrer"><MessageCircle size={16} />{t('whatsapp')}</a></div>}

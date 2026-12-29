@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { GiftCard, PayMethod, Product } from '../../shared/types.ts'
 import { api } from '../lib/api.ts'
 import { useI18n } from '../lib/i18n.tsx'
-import { Button, Confirm, ease, Field, ProductPic, Segments, useRun } from '../ui.tsx'
+import { Button, Confirm, ease, Field, ProductPic, Segments, SlidePay, useRun } from '../ui.tsx'
 import { useAct, useStaff } from './state.tsx'
 
 export type Basket = Record<string, number>
@@ -33,7 +33,7 @@ export function Counter() {
         <section className="panel basket"><h2>{t('basket')}</h2>
           {chosen.length ? <ul>{chosen.map(p => <li key={p.id}><span className="grow"><b>{i.of(p)}</b><small className="muted num">{money(p.price * basket[p.id])}</small></span><Qty name={i.of(p)} n={basket[p.id]} max={p.stock} onChange={n => put(p.id, n)} /></li>)}</ul> : <p className="muted">{t('basketEmpty')}</p>}
           <PayWith value={method} onChange={setMethod} />
-          <Button busy={act.busy} disabled={!total} onClick={() => act('POST', 'staff/sales', { products: basketItems(basket), method }, t('sold')).then(ok => { if (ok) setBasket({}) })}>{t('takePayment', { n: money(total) })}</Button></section>
+          <SlidePay amount={money(total)} busy={act.busy} disabled={!total} onPay={() => act('POST', 'staff/sales', { products: basketItems(basket), method }, t('sold')).then(ok => { if (ok) setBasket({}); return ok })} /></section>
       </div>
       <div className="today-cols even"><SellGift /><CheckGift /></div>
       {owner && s.giftCards.length > 0 && <GiftList />}
@@ -46,9 +46,9 @@ function SellGift() {
   const i = useI18n(), { t } = i, { s, act } = useStaff(), run = useRun(), [amount, setAmount] = useState(''), [name, setName] = useState(''), [method, setMethod] = useState<PayMethod>('cash'), [card, setCard] = useState<GiftCard | null>(null)
   return (
     <section className="panel stack"><h2>{t('sellGift')}</h2>
-      <form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => { setCard((await act('POST', 'staff/gifts', { amount: Number(amount), name, method })).card); setAmount(''); setName('') }) }}>
+      <form className="stack" onSubmit={e => e.preventDefault()}>
         <div className="grid2"><Field label={t('amount')} type="number" inputMode="numeric" min={1} value={amount} onChange={e => setAmount(e.target.value)} dir="ltr" /><Field label={t('giftFor')} value={name} onChange={e => setName(e.target.value)} dir="auto" maxLength={60} hint={t('optional')} autoComplete="off" /></div>
-        <PayWith value={method} onChange={setMethod} /><div><Button type="submit" busy={run.busy} disabled={!(Number(amount) > 0)}>{t('takePayment', { n: i.money(Number(amount) || 0, s.settings.currency) })}</Button></div></form>
+        <PayWith value={method} onChange={setMethod} /><SlidePay amount={i.money(Number(amount) || 0, s.settings.currency)} busy={run.busy} disabled={!(Number(amount) > 0)} onPay={() => run(async () => { setCard((await act('POST', 'staff/gifts', { amount: Number(amount), name, method })).card); setAmount(''); setName('') })} /></form>
       <AnimatePresence>{card && <motion.div key={card.code} className="gift" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .35, ease }} role="status"><span>{t('giftCard')}{card.name && <>{t('comma')}<bdi>{card.name}</bdi></>}</span><strong dir="ltr">{card.code}</strong><span className="num">{i.money(card.balance, s.settings.currency)}</span><small>{t('giftMade')}</small></motion.div>}</AnimatePresence>
     </section>
   )
