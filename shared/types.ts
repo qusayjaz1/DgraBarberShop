@@ -63,7 +63,7 @@ export interface Booking {
   /** Shared by people who came together, and by the dates of one standing appointment. */
   group?: string; series?: string
   /** The wedding request this came from, and money paid ahead for it. */
-  wedding?: string; deposit?: { amount: number; method: PayMethod; date: string }
+  wedding?: string; /** The trial cut that goes with that wedding. */ trialOf?: string; deposit?: { amount: number; method: PayMethod; date: string }
 }
 export interface Block { id: string; barberId: string; date: string; start: number; end: number; reason: string; /** Shared by the days of one time off. */ range?: string; /** The other barbers of a wedding. */ wedding?: string }
 /** Someone booked in time that a change would take away. */

@@ -5,7 +5,7 @@ import type {
 import { arts, onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
 import { addDays, daysBetween, isDate, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
-import { barbersFor, busy, daySlots, dayStates, fits, hoursFor, inLine, nextFree, overlaps, queueSummary, queueWaits } from '../shared/slots.ts'
+import { dayFor, barbersFor, busy, daySlots, dayStates, fits, hoursFor, inLine, nextFree, overlaps, queueSummary, queueWaits } from '../shared/slots.ts'
 import { buildReport } from '../shared/report.ts'
 import { quote } from '../shared/weddings.ts'
 import { allowAttempt, hashPin, pinMatches, readToken, signToken } from './auth.ts'
@@ -21,7 +21,8 @@ export interface ApiOptions { store: Store; sms: Sms; now?: () => Date; setupCod
   /** How many shops can be booked here, so a page knows whether there is a list to go back to. */
   shops?: number
   /** How many texts a day the staff may send, when several shops share one phone account. */
-  textsPerDay?: number }
+  textsPerDay?: number
+  /** Where counts that go across every shop are kept. */ shared?: Store }
 
 const KEEP_DAYS = 120
 /** Average stars to one decimal, and how many people gave them. */
@@ -84,13 +85,13 @@ function applySettings(s: Settings, v: Record<string, unknown>) {
   }
 }
 
-export function createApi({ store, sms, now: clock = () => new Date(), setupCode, inlineImages, base = '', live = true, shops = 1, textsPerDay }: ApiOptions) {
+export function createApi({ store, sms, now: clock = () => new Date(), setupCode, inlineImages, base = '', live = true, shops = 1, textsPerDay, shared = store }: ApiOptions) {
   const site = (url: URL) => url.origin + base, pictures = `/api${base}/img/`
   const at = (db: Database): Moment => shopNow(clock(), db.settings.timezone)
 
   /** The public can trigger messages the shop pays for, so those are capped and stay in the shop's own calling area. */
   async function mayText(phone: string, countryCode: string) {
-    return reachable(phone, countryCode) && (await allowAttempt(store, 'sms-to', phone, 8, 864e5, clock())).ok && (await allowAttempt(store, 'sms-all', 'shop', 200, 864e5, clock())).ok
+    return reachable(phone, countryCode) && (await allowAttempt(shared, 'sms-to', phone, 8, 864e5, clock())).ok && (await allowAttempt(store, 'sms-all', 'shop', 200, 864e5, clock())).ok
   }
 
   /** Changes data, then sends messages. Nothing goes out for a change that did not save. */
@@ -262,7 +263,11 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       if (path === 'weddings/find') { const { db } = await loadDatabase(store); return json(weddingView(mine(db))) }
       return json(await commit(site(url), (db, say) => {
         const w = mine(db)
-        if (body.action === 'accept') { check(live, 403, 'notLive'); say('confirm', bookWedding(db, w)) }
+        if (body.action === 'accept') { 
+          check(live, 403, 'notLive'); check(w.status === 'offered' && w.offer, 409, 'notActive')
+          // He says yes to what he read. The shop may have sent another price since.
+          check(JSON.stringify(terms(w.offer)) === JSON.stringify(terms(body.seen)), 409, 'offerChanged'); say('confirm', bookWedding(db, w))
+        }
         else if (body.action === 'decline') { check(w.status === 'new' || w.status === 'offered', 409, 'notActive'); w.status = 'declined' }
         else check(false, 400, 'action')
         return weddingView(w)
@@ -357,6 +362,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
 
   // --- weddings ------------------------------------------------------------------------------------------------
 
+  const terms = (o: any) => o && [o.price, o.deposit, o.start, o.end, o.trial?.date ?? '', o.trial?.start ?? 0]
   const weddingView = ({ id: _i, phone: _p, lang: _l, ...w }: Wedding): WeddingView => w
   /** The groom said yes: the first barber gets the booking, the others have the same time taken. All of it fits or none of it happens. */
   function bookWedding(db: Database, w: Wedding): Booking {
@@ -367,7 +373,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     const p = { name: w.name, phone: w.phone, customerId: normalizePhone(w.phone, db.settings.countryCode) }, [lead, ...rest] = o.barberIds
     remember(db, p)
     const item = (price: number, duration: number): BookedItem => ({ ...w.pack, price, duration })
-    if (o.trial) { free(lead, o.trial.date, o.trial.start, o.trial.start + TRIAL); newBooking(db, p, { items: [item(0, TRIAL)], barberId: lead, date: o.trial.date, start: o.trial.start, source: 'online', lang: w.lang }) }
+    if (o.trial && (o.trial.date > at(db).date || (o.trial.date === at(db).date && o.trial.start > at(db).minute))) { free(lead, o.trial.date, o.trial.start, o.trial.start + TRIAL); newBooking(db, p, { items: [item(0, TRIAL)], barberId: lead, date: o.trial.date, start: o.trial.start, source: 'online', lang: w.lang, trialOf: w.id }) }
     db.blocks.push(...rest.map((barberId): Block => ({ id: newId(), barberId, date: w.date, start: o.start, end: o.end, reason: w.name, wedding: w.id })))
     w.status = 'accepted'
     return newBooking(db, p, { items: [item(o.price, o.end - o.start)], barberId: lead, date: w.date, start: o.start, source: 'online', lang: w.lang, note: [w.address, w.note].filter(Boolean).join('\n').slice(0, 400), wedding: w.id })
@@ -377,6 +383,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   function release(db: Database, b: Booking) {
     if (!b.wedding) return
     db.blocks = db.blocks.filter(x => x.wedding !== b.wedding)
+    for (const x of db.bookings) if (x.trialOf === b.wedding && x.status === 'booked') { x.status = 'cancelled'; x.cancelledBy = 'staff' }
     const w = db.weddings.find(x => x.id === b.wedding); if (w) w.status = 'cancelled'
   }
   /** Requests a barber may answer: all of them for the owner; for a wedding barber, their own and the ones for anyone. */
@@ -386,14 +393,23 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
 
   /** Makes a change to working time. If people are already booked in what it takes away, nothing is saved until the staff say what happens to them. */
   function reschedule(db: Database, v: any, apply: () => void, say: Parameters<Parameters<typeof commit>[1]>[1]) {
-    const today = at(db).date, ahead = db.bookings.filter(b => b.status === 'booked' && b.date >= today)
-    const inside = (b: Booking) => fits(db, db.barbers.find(x => x.id === b.barberId)!, b) && !db.blocks.some(k => k.date === b.date && k.wedding !== (b.wedding ?? '') && (!k.barberId || k.barberId === b.barberId) && overlaps(k, b))
-    const before = ahead.filter(inside)
+    type Held = Pick<Booking, 'id' | 'name' | 'date' | 'start' | 'end' | 'barberId' | 'wedding'>
+    const today = at(db).date, chair = (id: string) => db.barbers.find(x => x.id === id)!
+    /** What still speaks for this time: the day is worked at all, it is inside the hours, and which blocks lie over it. A booking may already be missing one of these and lose another. */
+    const standing = (b: Held) => ({ day: !!dayFor(db, chair(b.barberId), b.date), hours: fits(db, chair(b.barberId), b), blocks: new Set(db.blocks.filter(k => k.date === b.date && k.wedding !== (b.wedding ?? '') && (!k.barberId || k.barberId === b.barberId) && overlaps(k, b)).map(k => k.id)) })
+    const booked = db.bookings.filter(b => b.status === 'booked' && b.date >= today)
+    // The other barbers of a wedding hold a block, not a booking. An offer nobody has answered holds nothing yet.
+    const helping = db.blocks.filter(k => k.wedding && k.date >= today).map((k): Held => ({ ...k, name: k.reason }))
+    const open = db.weddings.filter(w => w.status === 'offered' && w.offer && w.date >= today).flatMap(w => w.offer!.barberIds.filter(chair).map(barberId => ({ w, held: { id: w.id, name: w.name, date: w.date, start: w.offer!.start, end: w.offer!.end, barberId } as Held })))
+    const before = new Map([...booked, ...helping, ...open.map(x => x.held)].map(b => [b, standing(b)]))
     apply()
-    const affected = before.filter(b => !inside(b)), brief = (b: Booking): AffectedBooking => ({ id: b.id, name: b.name, date: b.date, start: b.start, end: b.end, barberId: b.barberId })
-    const list = affected.map(brief)
-    if (affected.length && !['keep', 'cancel', 'swap'].includes(v.then)) throw new Preview({ saved: false, affected: list, left: [] })
-    const left: AffectedBooking[] = []
+    const loses = (b: Held) => { const was = before.get(b)!, is = standing(b); return (was.day && !is.day) || (was.hours && !is.hours) || [...is.blocks].some(k => !was.blocks.has(k)) }
+    const affected = booked.filter(loses), helpers = helping.filter(h => loses(h) && !affected.some(b => b.wedding === h.wedding)), brief = (b: Held): AffectedBooking => ({ id: b.id, name: b.name, date: b.date, start: b.start, end: b.end, barberId: b.barberId })
+    // The groom must not say yes to a day that is no longer there: it goes back to the shop to answer again.
+    if (v.then !== 'keep') for (const x of open) if (loses(x.held)) { x.w.status = 'new'; x.w.offer = null }
+    const list = [...affected, ...helpers].map(brief)
+    if (list.length && !['keep', 'cancel', 'swap'].includes(v.then)) throw new Preview({ saved: false, affected: list, left: [] })
+    const left: AffectedBooking[] = v.then === 'keep' ? [] : helpers.map(brief)
     for (const b of affected) {
       if (v.then === 'cancel') { b.status = 'cancelled'; b.cancelledBy = 'staff'; release(db, b); if (b.customerId) say('cancelled', b) }
       if (v.then === 'swap') {
@@ -424,7 +440,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     if (path === 'auth/setup') {
       await limit(req, 'setup', 10, 900e3)
       check(/^\d{6,12}$/.test(str(body.pin, 20)), 400, 'pinShort'); check(!setupCode || body.setupCode === setupCode, 403, 'setupCode')
-      const hash = await hashPin(body.pin)
+      const hash = await hashPin(str(body.pin, 20))
       return json({ token: await transact(store, db => {
         check(!db.ownerPinHash, 403, 'alreadySetUp')
         db.ownerPinHash = hash; db.ownerPinVersion++
@@ -460,9 +476,9 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       const from = url.searchParams.get('from'), to = url.searchParams.get('to')
       check(isDate(from) && isDate(to) && from <= to && to <= addDays(from, 370), 400, 'time')
       const list = [...first.db.bookings], sales = [...first.db.sales], start = addDays(from, -(1 + daysBetween(from, to)))
-      // Visits up to a year later count too: a deposit may have been paid in this period.
+      // Visits up to two years later count too, the furthest a wedding can be asked for: a deposit may have been paid in this period.
       const within = (key: string, last = to) => key.slice(-7) >= start.slice(0, 7) && key.slice(-7) <= last.slice(0, 7)
-      for (const key of await store.list('archive/')) if (within(key, addDays(to, 366))) list.push(...(await store.get<Booking[]>(key))!.value)
+      for (const key of await store.list('archive/')) if (within(key, addDays(to, 740))) list.push(...(await store.get<Booking[]>(key))!.value)
       for (const key of await store.list('sales/')) if (within(key)) sales.push(...(await store.get<Sale[]>(key))!.value)
       return json(buildReport(list.filter(b => mine(b.barberId)), first.db.barbers.filter(b => mine(b.id)), from, to, {
         sales: sales.filter(x => mine(x.barberId)), giftCards: owner ? first.db.giftCards : [], expenses: owner ? first.db.expenses : [],
@@ -476,7 +492,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       if ('note' in body) c.note = str(body.note, 500)
       if (owner && 'name' in body) c.name = str(body.name, 60) || c.name
       if (owner && typeof body.blocked === 'boolean') c.blocked = body.blocked
-      return c
+      return owner ? c : { ...c, spent: 0 } // takings stay with the owner
     }))
 
     if (route === 'POST staff/bookings') return json(await commit(site(url), (db, say) => {
@@ -533,7 +549,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       const b = first.db.barbers.find(x => x.id === session.barberId)
       check(b, 404, 'notFound'); check(/^\d{6,12}$/.test(str(body.pin, 20)), 400, 'pinShort')
       check((await allowAttempt(store, 'login', 'change-pin-' + b.id, 5, 900e3, clock())).ok, 429, 'locked'); check(await pinMatches(str(body.current, 20), b.pinHash), 403, 'wrongPin')
-      const hash = await hashPin(body.pin)
+      const hash = await hashPin(str(body.pin, 20))
       return json({ token: await transact(store, db => { const x = db.barbers.find(y => y.id === b.id && y.pinVersion === b.pinVersion); check(x, 401, 'signIn'); x.pinHash = hash; x.pinVersion++; return signToken(db, x.id, clock()) }) })
     }
     if (route === 'POST staff/images') return json({ url: await keepImage(body.data) }, 201)
@@ -749,7 +765,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       check(/^\d{6,12}$/.test(str(body.pin, 20)), 400, 'pinShort')
       const { db } = await loadDatabase(store)
       check((await allowAttempt(store, 'login', 'change-pin', 5, 900e3, clock())).ok, 429, 'locked'); check(await pinMatches(str(body.current, 20), db.ownerPinHash), 403, 'wrongPin')
-      const hash = await hashPin(body.pin)
+      const hash = await hashPin(str(body.pin, 20))
       return json({ token: await change(d => { d.ownerPinHash = hash; d.ownerPinVersion++; return signToken(d, 'owner', clock()) }) })
     }
     if (route === 'POST owner/broadcast') {

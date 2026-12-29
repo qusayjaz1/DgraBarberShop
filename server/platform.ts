@@ -22,6 +22,7 @@ export function cornerOf(store: Store, id: string): Store {
   if (id === FIRST) return store
   const at = `s/${id}/`
   return {
+    known: true, // a shop is only ever made by `open`, never by looking at it
     get: async <T>(key: string) => key === 'legacy' ? null : store.get<T>(at + key),
     set: (key, value, etag) => store.set(at + key, value, etag),
     delete: key => store.delete(at + key),
@@ -52,7 +53,7 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     const live = e.status === 'live'
     // A shop nobody has approved must not send texts someone else pays for.
     return createApi({
-      store: cornerOf(store, e.id), sms: live ? sms : { ...sms, on: false, send: async () => false }, now: clock, inlineImages, live, base, shops: dir.shops.filter(s => s.status === 'live').length,
+      store: cornerOf(store, e.id), shared: store, sms: live ? sms : { ...sms, on: false, send: async () => false }, now: clock, inlineImages, live, base, shops: dir.shops.filter(s => s.status === 'live').length,
       setupCode: e.invite || (e.id === FIRST ? setupCode : randomCode(24)), textsPerDay: e.id === FIRST ? undefined : TEXTS_PER_SHOP,
     })
   }
@@ -88,10 +89,10 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     } catch (error) { console.error('Shop not listed', e.id, error); return null }
   }
 
-  function addressFor(dir: Directory, name: string) {
+  function addressFor(dir: Directory, name: string, taken: string[]) {
     const word = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).replace(/-+$/, ''), stem = word.length > 2 ? word : 'shop-' + randomCode(5).toLowerCase()
     let id = stem
-    for (let n = 2; id === FIRST || dir.shops.some(s => s.id === id); n++) id = `${stem}-${n}`
+    for (let n = 2; id === FIRST || dir.shops.some(s => s.id === id) || taken.includes(id); n++) id = `${stem}-${n}`
     return id
   }
   /** Writes a new shop's data first, then its line in the directory, so a listed shop always opens. */
@@ -105,13 +106,15 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     if (kind === 'wedding') db.packages = [{ id: newId(), name: 'Groom', nameAr: 'العريس', nameHe: 'חתן', text: 'Cut, beard and hot towel', textAr: 'قص شعر ولحية ومنشفة ساخنة', textHe: 'תספורת, זקן ומגבת חמה', price: 300, people: 1, extra: 60, minutes: 60, extraMinutes: 30, travel: 0, deposit: 0, place: 'both', active: true }]
     db.ownerPinHash = pinHash; db.ownerPinVersion = pinHash ? 1 : 0
     const invite = randomCode(10)
-    const id = await change(dir => {
-      check(dir.shops.length < 500 && (status !== 'waiting' || dir.shops.filter(x => x.status === 'waiting').length < 60), 409, 'fullUp')
-      const id = addressFor(dir, name)
+    const room = (dir: Directory) => check(dir.shops.length < 500 && (status !== 'waiting' || dir.shops.filter(x => x.status === 'waiting').length < 60), 409, 'fullUp')
+    // Whoever writes the data first has the address, so two shops of one name can never share it.
+    const taken: string[] = []
+    let id = ''
+    for (;;) { const { dir } = await directory(); room(dir); id = addressFor(dir, name, taken); if (await cornerOf(store, id).set('db', db, null)) break; taken.push(id); check(taken.length < 20, 503, 'busy') }
+    try { await change(dir => {
+      room(dir)
       dir.shops.push({ id, kind, status: 'waiting', contact: { name: plain(v.owner, 40) || barber, phone }, createdAt: clock().toISOString(), invite })
-      return id
-    })
-    await cornerOf(store, id).set('db', db, null)
+    }) } catch (e) { await cornerOf(store, id).delete('db'); throw e }
     if (status !== 'waiting') await change(dir => { const e = dir.shops.find(x => x.id === id); if (e) e.status = status; note(dir, 'added', id) })
     return { shop: id, invite, db, lang }
   }
@@ -138,7 +141,7 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
       check(/^\d{6,12}$/.test(str(body.pin, 20)), 400, 'pinShort')
       check(plain(body.name, 40), 400, 'name'); check(plain(body.barber, 40), 400, 'barberName'); check(normalizePhone(body.phone, '972'), 400, 'phone')
       await limit(req, 'join', 4, 864e5)
-      const { shop, db } = await open(body, 'waiting', await hashPin(body.pin))
+      const { shop, db } = await open(body, 'waiting', await hashPin(str(body.pin, 20)))
       return json({ shop, token: await signToken(db, 'owner', clock()) }, 201)
     }
     return null
@@ -233,7 +236,8 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     /** Runs every few minutes. Trouble in one shop stays in that shop. */
     async tick(origin = '') {
       const { dir } = await directory()
-      for (const e of dir.shops) try { await shopApi(e, dir).tick(origin) } catch (error) { console.error('Shop skipped', e.id, error) }
+      // A few at a time: one after another, the last shops of a long list would run out of time.
+      for (let i = 0; i < dir.shops.length; i += 8) await Promise.all(dir.shops.slice(i, i + 8).map(e => shopApi(e, dir).tick(origin).catch(error => console.error('Shop skipped', e.id, error))))
     },
   }
 }

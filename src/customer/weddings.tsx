@@ -66,7 +66,7 @@ function Ask({ mine, onOpen, onFind, onSent }: { mine: { view: WeddingView; phon
 
 function Asked({ view: w, phone, onChange, onBack }: { view: WeddingView; phone: string; onChange: (v: WeddingView) => void; onBack: () => void }) {
   const i = useI18n(), { t } = i, { config: c, refresh } = useShop(), run = useRun(), toast = useToast(), [sure, setSure] = useState(false), o = w.offer, money = (n: number) => i.money(n, c.settings.currency), span = (a: number, b: number) => <bdi dir="ltr" className="num">{hhmm(a)}–{hhmm(b)}</bdi>
-  const answer = (action: 'accept' | 'decline') => api<WeddingView>('POST', 'weddings/answer', { code: w.code, phone, action }).then(v => { onChange(v); void refresh(); if (action === 'accept') toast(t('w_accepted')) }), call = c.settings.phone
+  const answer = (action: 'accept' | 'decline') => api<WeddingView>('POST', 'weddings/answer', { code: w.code, phone, action, seen: w.offer }).catch(async e => { if ((e as Error).message === 'offerChanged') onChange(await api<WeddingView>('POST', 'weddings/find', { code: w.code, phone })); throw e }).then(v => { onChange(v); void refresh(); if (action === 'accept') toast(t('w_accepted')) }), call = c.settings.phone
   return (
     <div className="wrap mine page">
       <div className="stack">

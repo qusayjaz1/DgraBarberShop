@@ -132,6 +132,7 @@ export async function loadDatabase(store: Store): Promise<{ db: Database; etag: 
   for (;;) {
     const found = await store.get<Database>('db')
     if (found) return { db: upgrade(found.value), etag: found.etag }
+    if (store.known) throw new HttpError(404, 'noShop')
     const legacy = await store.get<any>('legacy'), secret = randomCode(48)
     await store.set('db', legacy ? importLegacy(legacy.value, secret) : freshDatabase(secret), null)
   }

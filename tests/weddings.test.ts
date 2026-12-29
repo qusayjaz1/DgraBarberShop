@@ -10,7 +10,7 @@ async function start() {
   const ask = (over: object = {}) => s.call('POST', 'weddings', { name: 'Majd', phone: '0591234567', lang: 'ar', packageId: id, barberId: 'any', date: DAY, ready: 960, place: 'shop', people: 3, ...over })
   const offer = (code: string, over: object = {}, token = owner) => s.call('GET', 'staff/state', undefined, owner).then(r => s.call('POST', 'staff/weddings/' + r.body.weddings.find((w: any) => w.code === code).id, { action: 'offer', price: 400, deposit: 150, start: 780, end: 900, barberIds: ['b1', 'b2'], ...over }, token))
   const find = (code: string, phone = '0591234567') => s.call('POST', 'weddings/find', { code, phone })
-  const answer = (code: string, action: string) => s.call('POST', 'weddings/answer', { code, phone: '0591234567', action })
+  const answer = async (code: string, action: string) => s.call('POST', 'weddings/answer', { code, phone: '0591234567', action, seen: (await find(code)).body.offer })
   const state = async (token = owner) => (await s.call('GET', 'staff/state', undefined, token)).body
   return { ...s, ownerToken: owner, me, id, ask, offer, find, answer, state }
 }

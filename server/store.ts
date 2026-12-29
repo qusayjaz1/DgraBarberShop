@@ -1,5 +1,7 @@
 /** Key-value storage with compare-and-swap. `set` succeeds only if nobody wrote since `etag` was read (null = must not exist). */
 export interface Store {
+  /** Its data was written when it was made, so if it is missing the shop is gone. */
+  known?: boolean
   get<T>(key: string): Promise<{ value: T; etag: string } | null>
   set(key: string, value: unknown, etag: string | null): Promise<boolean>
   delete(key: string): Promise<void>
