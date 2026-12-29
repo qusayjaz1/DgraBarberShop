@@ -25,8 +25,10 @@ export function Book() {
   const [name, setName] = useState(remembered.get('name')), [phone, setPhone] = useState(remembered.get('phone')), [note, setNote] = useState(''), [tried, setTried] = useState(false)
   const [done, setDone] = useState<CustomerBooking | null>(null)
 
-  const cut = c.styles.find(x => x.id === styleId), service = (id: string) => c.services.find(s => s.id === id)!
-  const mine = serviceIds.map(service).filter(Boolean), items = [...mine, ...guests.map(g => service(g.serviceId))], all = [...new Set(items.map(x => x.id))]
+  const cut = c.styles.find(x => x.id === styleId), service = (id: string) => c.services.find(s => s.id === id)
+  // The shop can hide a service while someone is still choosing.
+  const party = guests.map(g => known(g.serviceId) ? g : { ...g, serviceId: c.services[0]?.id ?? '' })
+  const mine = serviceIds.map(service).filter(x => x !== undefined), items = [...mine, ...party.map(g => service(g.serviceId)).filter(x => x !== undefined)], all = [...new Set(items.map(x => x.id))]
   const price = items.reduce((n, x) => n + x.price, 0), length = items.reduce((n, x) => n + x.duration, 0)
   const able = c.barbers.filter(b => !b.serviceIds || all.every(s => b.serviceIds!.includes(s))), barber = c.barbers.find(b => b.id === barberId)
   const named = guests.every(g => g.name.trim())
@@ -45,7 +47,7 @@ export function Book() {
     if (!name.trim() || phone.replace(/\D/g, '').length < 9) return
     void run(async () => {
       try {
-        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds, styleId, fade: cut && canFade(cut.art) ? fade : '', guests: guests.map(g => ({ name: g.name, serviceIds: [g.serviceId] })), barberId, ...when, lang: i.lang, note })
+        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds: mine.map(x => x.id), styleId: cut ? styleId : '', fade: cut && canFade(cut.art) ? fade : '', guests: party.map(g => ({ name: g.name, serviceIds: [g.serviceId] })), barberId, ...when, lang: i.lang, note })
         tickets.add({ code: r.booking.code, phone }); remembered.set('name', name); remembered.set('phone', phone); setDone(r); void refresh()
       } catch (e) { if ((e as Error).message === 'taken') { setWhen(w => ({ ...w, start: null })); move(2) } throw e }
     })
@@ -68,7 +70,7 @@ export function Book() {
               <section><h2 className="sub">{t('extras')}</h2><p className="muted">{t('extrasHint')}</p>
                 <ul className="choices">{c.services.map(s => { const on = serviceIds.includes(s.id); return <li key={s.id}><button type="button" className="choice" aria-pressed={on} onClick={() => { setServices(l => on ? l.filter(x => x !== s.id) : [...l, s.id]); if (on && cut?.serviceId === s.id) setStyle('') }}><span className="tick">{on && <Check size={16} />}</span><span className="grow"><b>{i.of(s)}</b><small className="muted num">{t('min', { n: s.duration })}</small></span><strong className="num">{money(s.price)}</strong></button></li> })}</ul></section>
               <section><h2 className="sub">{t('together')}</h2><p className="muted">{t('togetherHint')}</p>
-                <AnimatePresence initial={false}>{guests.map((g, k) => <motion.div key={g.key} className="guest" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2, ease }}>
+                <AnimatePresence initial={false}>{party.map((g, k) => <motion.div key={g.key} className="guest" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2, ease }}>
                   <Field label={`${t('personN', { n: k + 2 })}${t('comma')}${t('name')}`} value={g.name} dir="auto" maxLength={60} autoComplete="off" error={tried && !g.name.trim() ? t('e_name') : ''} onChange={e => setGuests(l => l.map(x => x.key === g.key ? { ...x, name: e.target.value } : x))} />
                   <Select label={t('extras')} value={g.serviceId} onChange={v => setGuests(l => l.map(x => x.key === g.key ? { ...x, serviceId: v } : x))} options={c.services.map(s => ({ value: s.id, label: `${i.of(s)} (${money(s.price)})` }))} />
                   <button type="button" className="icon-btn" aria-label={`${t('remove')} ${t('personN', { n: k + 2 })}`} onClick={() => setGuests(l => l.filter(x => x.key !== g.key))}><X size={20} /></button></motion.div>)}</AnimatePresence>
@@ -98,21 +100,21 @@ export function Book() {
 }
 
 function Booked({ data, heading }: { data: CustomerBooking; heading: React.RefObject<HTMLHeadingElement | null> }) {
-  const i = useI18n(), { t } = i, { config: c } = useShop(), b = data.booking, barber = i.of(c.barbers.find(x => x.id === b.barberId)), cal = calendarLinks(b, i.text(c.settings, 'shopName'), i.names(b.items), i.text(c.settings, 'address'), c.settings.timezone)
+  const i = useI18n(), { t } = i, { config: c } = useShop(), b = data.booking, all = data.party.length > 1 ? data.party : null, visit = { ...b, items: all ? all.flatMap(p => p.items) : b.items, start: Math.min(b.start, ...(all ?? []).map(p => p.start)), end: Math.max(b.end, ...(all ?? []).map(p => p.end)), price: all ? all.reduce((n, p) => n + p.price, 0) : b.price }, barber = i.of(c.barbers.find(x => x.id === b.barberId)), cal = calendarLinks(visit, i.text(c.settings, 'shopName'), i.names(visit.items), i.text(c.settings, 'address'), c.settings.timezone)
   return (
     <div className="wrap booked">
       <div><h1 ref={heading} tabIndex={-1}>{t('booked')}</h1><p className="lead">{t('bookedText')}</p>
         {data.party.length > 1 && <Party data={data} />}
         <div className="row"><Button onClick={() => go('my', { code: b.code, phone: b.phone })}>{t('seeBooking')}</Button><a className="btn btn-line" href={cal.google} target="_blank" rel="noreferrer"><CalendarPlus size={18} />{t('googleCal')}</a>{!__DEMO__ && <a className="btn btn-line" href={cal.ics} download="booking.ics"><Download size={18} />{t('icsCal')}</a>}</div></div>
-      <TicketCard fresh {...b} people={data.party.filter(p => p.code !== b.code).map(p => p.name)} barber={barber} footer={<p className="muted">{t('payAtShop')}</p>} />
+      <TicketCard fresh {...visit} people={data.party.filter(p => p.code !== b.code).map(p => p.name)} barber={barber} footer={<p className="muted">{t('payAtShop')}</p>} />
     </div>
   )
 }
 
 /** Everyone in a group, each with a time and a code of their own. */
-export function Party({ data }: { data: CustomerBooking }) {
-  const { t, time } = useI18n()
-  return <ul className="party" aria-label={t('people')}>{data.party.map(p => <li key={p.code} className={p.status === 'cancelled' ? 'gone' : ''}><span className="num">{time(p.start)}</span><b><bdi>{p.name}</bdi></b><span dir="ltr" className="num">{p.code}</span></li>)}</ul>
+export function Party({ data, total }: { data: CustomerBooking; total?: boolean }) {
+  const { t, time, date, money } = useI18n(), { config: c } = useShop(), apart = data.party.some(p => p.date !== data.party[0].date), live = data.party.filter(p => p.status !== 'cancelled')
+  return <><ul className="party" aria-label={t('people')}>{data.party.map(p => <li key={p.code} className={p.status === 'cancelled' ? 'gone' : ''}><span className="num">{time(p.start)}</span><b><bdi>{p.name}</bdi>{apart && <small className="muted num">{date(p.date, { weekday: 'short', day: 'numeric', month: 'short' })}</small>}</b><span dir="ltr" className="num">{p.code}</span></li>)}</ul>{total && live.length > 1 && <p className="party-total"><span>{t('total')}</span><strong className="num">{money(live.reduce((n, p) => n + p.price, 0), c.settings.currency)}</strong></p>}</>
 }
 
 export function calendarLinks(b: Pick<CustomerBooking['booking'], 'date' | 'start' | 'end' | 'code'>, shop: string, what: string, where: string, zone: string) {

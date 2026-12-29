@@ -2,13 +2,13 @@ import type {
   Barber, Block, Booking, BookedItem, Customer, CustomerBooking, Cut, Database, DayHours, Expense, GiftCard, Loyalty, Message, PayMethod, Product, PublicConfig,
   QueueEntry, QueuePlace, Sale, Service, Session, Settings, StaffState, Style, TemplateKey,
 } from '../shared/types.ts'
-import { arts } from '../shared/cuts.ts'
+import { arts, onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
 import { addDays, daysBetween, isDate, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
 import { barbersFor, busy, daySlots, dayStates, hoursFor, inLine, overlaps, queueSummary, queueWaits } from '../shared/slots.ts'
 import { buildReport } from '../shared/report.ts'
 import { allowAttempt, hashPin, pinMatches, readToken, signToken } from './auth.ts'
-import { check, HttpError, loadDatabase, newId, randomCode, tidyStyles, transact } from './db.ts'
+import { check, defaultSettings, HttpError, loadDatabase, newId, randomCode, tidyStyles, transact } from './db.ts'
 import { deliver, fill, fromTemplate, reachable, type Outgoing, type Sms } from './notify.ts'
 import type { Store } from './store.ts'
 
@@ -41,8 +41,10 @@ function cleanHours(v: unknown): DayHours[] | null {
   })
 }
 
+/** The name the app comes with. Once a shop has its own, ours must not stay behind in the other languages. */
+const ours = defaultSettings()
 function applySettings(s: Settings, v: Record<string, unknown>) {
-  applyTexts(s, v, 'shopName', 40, true); applyTexts(s, v, 'about', 240); applyTexts(s, v, 'address', 160)
+  applyTexts(s, v, 'shopName', 40, true); if (s.shopName !== ours.shopName) for (const k of ['shopNameAr', 'shopNameHe'] as const) if (s[k] === ours[k]) s[k] = ''; applyTexts(s, v, 'about', 240); applyTexts(s, v, 'address', 160)
   for (const k of ['phone', 'whatsapp'] as const) if (k in v) s[k] = str(v[k], 24).replace(/[^\d+ ()-]/g, '')
   if ('instagram' in v) s.instagram = str(v.instagram, 60).replace(/^.*instagram\.com\//, '').replace(/[^\w.]/g, '')
   for (const k of ['mapsUrl', 'bookingUrl'] as const) if (k in v) s[k] = webLink(v[k]).replace(/\/+$/, '')
@@ -153,9 +155,10 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   }
   function customerView(db: Database, b: Booking): CustomerBooking {
     const now = at(db), { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut } = b
-    const together = b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId).sort((x, y) => x.start - y.start) : []
-    return { party: together.map(x => ({ code: x.code, name: x.name, start: x.start, status: x.status })), partyMinutes: together.reduce((n, x) => n + (x.status === 'booked' && x.date === b.date ? x.end - x.start : 0), 0), booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), canChange: b.status === 'booked' && minutesUntil(now, b) >= db.settings.cancelHours * 60 }
+    const together = b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId).sort(inOrder) : []
+    return { party: together.map(({ code, name, date, start, end, items, price, status }) => ({ code, name, date, start, end, items, price, status })), partyMinutes: together.reduce((n, x) => n + (x.status === 'booked' ? x.end - x.start : 0), 0), booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), canChange: b.status === 'booked' && minutesUntil(now, b) >= db.settings.cancelHours * 60 }
   }
+  const inOrder = (x: Booking, y: Booking) => x.date.localeCompare(y.date) || x.start - y.start
   const minutesUntil = (now: Moment, b: Pick<Booking, 'date' | 'start'>) => (Date.parse(b.date) - Date.parse(now.date)) / 60000 + b.start - now.minute
   function findMine(db: Database, v: any) {
     const code = str(v.code, 10).toUpperCase(), customerId = normalizePhone(v.phone, db.settings.countryCode)
@@ -165,7 +168,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   }
   /** After a chair opens up, tell the first person waiting for that day whose cut now fits. */
   function chairOpened(db: Database, date: string, say: (kind: TemplateKey, to: WaitTo) => void) {
-    const next = db.waitlist.find(w => w.date === date && w.status === 'waiting' && daySlots(db, { date, serviceIds: w.serviceIds, barberId: w.barberId, now: at(db) }).length)
+    const next = db.waitlist.find(w => w.date === date && w.status === 'waiting' && daySlots(db, { date, serviceIds: w.serviceIds, barberId: w.barberId, now: at(db), length: w.length }).length)
     if (next) { next.status = 'notified'; say('waitlist', { customerId: normalizePhone(next.phone, db.settings.countryCode), name: next.name, lang: next.lang, date }) }
   }
   type WaitTo = Parameters<typeof fromTemplate>[2]
@@ -202,7 +205,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       return json({
         settings, services: db.services.filter(s => s.active),
         barbers: db.barbers.filter(b => b.active).map(({ pinHash: _p, pinVersion: _v, commission: _c, ...b }) => b),
-        styles: db.styles.filter(x => x.active && db.services.some(s => s.id === x.serviceId && s.active)),
+        styles: onWall(db.styles, db.services),
         products: db.products.filter(p => p.active).map(({ id, name, nameAr, nameHe, price, photo, stock }) => ({ id, name, nameAr, nameHe, price, photo, inStock: stock > 0 })),
         reviews: shown.slice(-12).reverse().map(({ id, name, barberId, rating, text, createdAt }) => ({ id, name, barberId, rating, text, createdAt })),
         rating: { average: shown.length ? Math.round(shown.reduce((n, r) => n + r.rating, 0) / shown.length * 10) / 10 : 0, count: shown.length },
@@ -256,9 +259,11 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
           db.reviews.push({ id: newId(), bookingId: b.id, name: b.name.split(' ')[0], barberId: b.barberId, rating: int(body.rating, 1, 5, 5), text: str(body.text, 400), createdAt: clock().toISOString(), status: 'pending' })
           return customerView(db, b)
         }
-        check(b.status === 'booked', 409, 'notActive'); check(customerView(db, b).canChange, 409, 'tooLate')
-        const oldDate = b.date, together = body.everyone && b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId && x.date === b.date && x.status === 'booked').sort((x, y) => x.start - y.start) : [b]
-        if (path === 'my/cancel') { for (const x of together) { x.status = 'cancelled'; x.cancelledBy = 'customer' } say('cancelled', b) }
+        check(b.status === 'booked', 409, 'notActive')
+        const together = body.everyone && b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId && x.status === 'booked').sort(inOrder) : [b]
+        check(together.every(x => customerView(db, x).canChange), 409, 'tooLate')
+        const oldDates = [...new Set(together.map(x => x.date))]
+        if (path === 'my/cancel') { for (const x of together) { x.status = 'cancelled'; x.cancelledBy = 'customer' } for (const d of oldDates) say('cancelled', together.find(x => x.date === d)!) }
         else {
           const long = (x: Booking) => x.end - x.start
           const slot = claim(db, { date: body.date, start: body.start, serviceIds: ids(together.flatMap(x => x.items.map(i => i.id))), barberId: str(body.barberId, 20) || b.barberId, ignore: together.map(x => x.id), length: together.reduce((n, x) => n + long(x), 0) })
@@ -266,7 +271,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
           for (const x of together) { const end = start + long(x); Object.assign(x, slot, { start, end, reminded: false, reminderTries: 0 }); start = end }
           say('moved', together[0])
         }
-        chairOpened(db, oldDate, say)
+        for (const d of oldDates) chairOpened(db, d, say)
         return customerView(db, b)
       }, 'public'))
     }
@@ -276,7 +281,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
         const p = person(db, body), items = pickItems(db, ids(body.serviceIds))
         check(isDate(body.date) && body.date >= at(db).date, 400, 'time')
         db.waitlist = db.waitlist.filter(w => !(w.date === body.date && normalizePhone(w.phone, db.settings.countryCode) === p.customerId))
-        db.waitlist.push({ id: newId(), name: p.name, phone: p.phone, lang: langOf(body.lang), serviceIds: items.map(i => i.id), barberId: str(body.barberId, 20) || 'any', date: body.date, createdAt: clock().toISOString(), status: 'waiting' })
+        db.waitlist.push({ id: newId(), name: p.name, phone: p.phone, lang: langOf(body.lang), serviceIds: items.map(i => i.id), length: Math.max(int(body.length, 0, 600, 0), items.reduce((n, i) => n + i.duration, 0)), barberId: str(body.barberId, 20) || 'any', date: body.date, createdAt: clock().toISOString(), status: 'waiting' })
         return { ok: true }
       }), 201)
     }
@@ -449,7 +454,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       check(amount > 0, 400, 'amount')
       let code = randomCode(8)
       while (db.giftCards.some(g => g.code === code)) code = randomCode(8)
-      const card: GiftCard = { id: newId(), code, amount, balance: amount, name: plainName(body.name), method: payMethod(body.method), date: at(db).date, createdAt: clock().toISOString() }
+      const card: GiftCard = { id: newId(), code, amount, balance: amount, name: plainName(body.name), method: payMethod(body.method), date: at(db).date, createdAt: clock().toISOString(), barberId: owner ? '' : session.barberId }
       db.giftCards.push(card)
       return { card }
     }), 201)
@@ -494,7 +499,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       b.payment = { amount: free ? 0 : int(v.payment?.amount, 0, 100000, b.price), tip: int(v.payment?.tip, 0, 100000, 0), method, free, ...(free ? { stamps: every } : {}) }
       if (v.payment?.giftCode && b.payment.amount) {
         const g = giftByCode(db, v.payment.giftCode), amount = Math.min(g.balance, b.payment.amount)
-        check(amount > 0, 409, 'giftCode')
+        check(amount > 0, 409, 'giftCode'); check(typeof v.payment.giftAmount !== 'number' || v.payment.giftAmount === amount, 409, 'giftChanged')
         g.balance -= amount; b.payment.gift = { code: g.code, amount }
       }
       if (Array.isArray(v.products) && v.products.length) sell(db, v.products, { method, barberId: b.barberId, bookingId: b.id })
@@ -506,8 +511,9 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
     const oldDate = b.date
     if (action === 'noshow') { b.status = 'noshow'; if (c) c.noShows++ }
     else if (action === 'cancel') {
-      b.status = 'cancelled'; b.cancelledBy = 'staff'; if (b.customerId) say('cancelled', b)
-      if (v.later && b.series) for (const x of db.bookings.filter(x => x.series === b.series && x.date > b.date && x.status === 'booked')) { x.status = 'cancelled'; x.cancelledBy = 'staff'; chairOpened(db, x.date, say) }
+      const later = v.later && b.series ? db.bookings.filter(x => x.series === b.series && x.date > b.date && x.status === 'booked') : []
+      b.status = 'cancelled'; b.cancelledBy = 'staff'; if (b.customerId) say('cancelled', { ...b, andLater: later.length > 0 })
+      for (const x of later) { x.status = 'cancelled'; x.cancelledBy = 'staff'; chairOpened(db, x.date, say) }
     }
     else if (action === 'move') {
       const barberId = owner ? str(v.barberId, 20) || b.barberId : b.barberId, start = int(v.start, 0, 1435, -1), end = start + b.end - b.start
@@ -521,6 +527,11 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   /** People who booked this barber themselves or sat in their chair. A booking the barber only typed in does not open someone's record. */
   const clientsOf = (db: Database, barberId: string) => new Set(db.bookings.filter(b => b.barberId === barberId && b.customerId && (b.source !== 'staff' || b.status === 'inChair' || b.status === 'done')).map(b => b.customerId))
 
+  /** What came into the till that day: visits less what a gift card covered, tips, products, and gift cards sold. */
+  const takenOn = (db: Database, date: string, barberId: string) => {
+    const mine = <T extends { date: string; barberId?: string }>(l: T[]) => l.filter(x => x.date === date && (!barberId || x.barberId === barberId))
+    return mine(db.bookings).reduce((n, b) => n + (b.status === 'done' && b.payment ? b.payment.amount - (b.payment.gift?.amount ?? 0) + b.payment.tip : 0), 0) + [...mine(db.sales), ...mine(db.giftCards)].reduce((n, x) => n + x.amount, 0)
+  }
   function state(db: Database, session: Session, from: string | null): StaffState {
     const now = at(db), owner = session.role === 'owner', since = isDate(from) && from < addDays(now.date, -7) ? from : addDays(now.date, -7)
     const own = db.bookings.filter(b => owner || b.barberId === session.barberId), people = clientsOf(db, session.barberId)
@@ -533,7 +544,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       customers: owner ? db.customers : db.customers.filter(c => people.has(c.id)).map(c => ({ ...c, spent: 0 })), // takings stay with the owner
       reviews: owner ? db.reviews : db.reviews.filter(r => r.barberId === session.barberId && r.status === 'shown'),
       messages: owner ? db.messages : [], photos: db.photos, today: now.date, now: now.minute, smsOn: sms.on,
-      styles: db.styles, products: owner ? db.products : db.products.map(p => ({ ...p, cost: 0 })), sales: db.sales.filter(x => x.date >= since && (owner || x.barberId === session.barberId)).map(x => owner ? x : forBarber(x)),
+      taken: takenOn(db, now.date, owner ? '' : session.barberId), styles: db.styles, products: owner ? db.products : db.products.map(p => ({ ...p, cost: 0 })), sales: db.sales.filter(x => x.date >= since && (owner || x.barberId === session.barberId)).map(x => owner ? x : forBarber(x)),
       giftCards: owner ? db.giftCards : [], expenses: owner ? db.expenses.filter(e => e.date >= addDays(now.date, -100)) : [],
     }
   }
@@ -709,7 +720,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
           if (b.status !== 'booked' || b.reminded || !b.customerId || left <= 0 || left > db.settings.remindHours * 60) continue
           b.reminded = true
           // People who come together share a phone, so one reminder is enough.
-          if (b.group && db.bookings.some(x => x !== b && x.group === b.group && x.date === b.date && x.reminded && x.status === 'booked' && Math.abs(x.start - b.start) <= 240)) continue
+          if (b.group && db.bookings.some(x => x !== b && x.group === b.group && x.date === b.date && x.reminded && x.reminderTries && x.status === 'booked' && Math.abs(x.start - b.start) <= 240)) continue
           b.reminderTries = (b.reminderTries ?? 0) + 1; say('reminder', b)
         }
         db.queue = db.queue.filter(e => e.date === now.date); db.waitlist = db.waitlist.filter(w => w.date >= now.date)

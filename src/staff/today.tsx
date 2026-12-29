@@ -15,12 +15,12 @@ export function Today() {
   const i = useI18n(), { t } = i, { s, owner } = useStaff(), [add, setAdd] = useState<AddKind | ''>('')
   const list = s.bookings.filter(b => b.date === s.today && b.status !== 'cancelled').sort((a, b) => a.start - b.start)
   const next = list.filter(b => b.status === 'booked'), past = list.filter(b => b.status === 'done' || b.status === 'noshow').reverse()
-  const team = s.barbers.filter(b => (owner || b.id === s.session.barberId) && (b.active || list.some(x => x.barberId === b.id))), taken = list.reduce((n, b) => n + (b.payment?.amount ?? 0), 0)
+  const team = s.barbers.filter(b => (owner || b.id === s.session.barberId) && (b.active || list.some(x => x.barberId === b.id)))
   return (
     <>
       <header className="desk-head"><h1>{i.date(s.today, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
         <div className="row"><Button onClick={() => setAdd('booking')}><CalendarPlus size={18} />{t('addBooking')}</Button><Button kind="line" onClick={() => setAdd('queue')}><UserPlus size={18} />{t('addWalkin')}</Button><Button kind="line" onClick={() => setAdd('block')}><Ban size={18} />{t('blockTime')}</Button></div></header>
-      <dl className="tally"><div><dt>{t('bookedToday')}</dt><dd><Rolling value={next.length} /></dd></div><div><dt>{t('doneToday')}</dt><dd><Rolling value={past.filter(b => b.status === 'done').length} /></dd></div><div><dt>{t('takenToday')}</dt><dd className="num">{i.money(taken, s.settings.currency)}</dd></div></dl>
+      <dl className="tally"><div><dt>{t('bookedToday')}</dt><dd><Rolling value={next.length} /></dd></div><div><dt>{t('doneToday')}</dt><dd><Rolling value={past.filter(b => b.status === 'done').length} /></dd></div><div><dt>{t('takenToday')}</dt><dd className="num">{i.money(s.taken, s.settings.currency)}</dd></div></dl>
       <Board team={team} list={list} />
       <div className="today-cols">
         <section><h2>{t('upNext')}</h2>{next.length ? <ul className="rows">{next.slice(0, 8).map(b => <Row key={b.id} b={b} />)}</ul> : <p className="empty">{t('noBookings')}</p>}

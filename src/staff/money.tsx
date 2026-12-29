@@ -14,6 +14,7 @@ export function Money() {
   const i = useI18n(), { t } = i, { s, owner } = useStaff(), [span, setSpan] = useState<'7' | '30' | '90'>('30'), run = useRun(), toast = useToast()
   const from = addDays(s.today, 1 - Number(span)), { data: r, refresh } = usePoll(() => api<Report>('GET', `staff/report?from=${from}&to=${s.today}`), 60_000, [from, s.today])
   const money = (n: number) => i.money(n, s.settings.currency), change = r && r.previousRevenue ? Math.round((r.revenue / r.previousRevenue - 1) * 100) : null
+  const quiet = r && !r.visits && !r.products && !r.expenses && !r.giftSold
   const csv = () => [['date', 'visits', 'revenue'], ...r!.byDay.map(d => [d.date, d.visits, d.revenue])].map(x => x.join(',')).join('\n')
   const save = () => {
     if (__DEMO__) { void run(async () => { await navigator.clipboard.writeText(csv()); toast(t('saved')) }); return }
@@ -22,7 +23,8 @@ export function Money() {
   return (
     <>
       <header className="desk-head"><h1>{t('money')}</h1><div className="row"><Segments label={t('date')} value={span} onChange={setSpan} options={(['7', '30', '90'] as const).map(value => ({ value, label: t(spans[value]) }))} /><Button kind="line" small disabled={!r?.visits} onClick={save}>{__DEMO__ ? <Copy size={16} /> : <Download size={16} />}{t(__DEMO__ ? 'copyCsv' : 'csv')}</Button></div></header>
-      {!r ? <p className="empty">{t('loading')}</p> : !r.visits && !r.products && !r.expenses && !r.giftSold ? <p className="empty">{t('noMoney')}</p> : <>
+      {!r ? <p className="empty">{t('loading')}</p> : <>
+        {quiet ? <p className="empty">{t('noMoney')}</p> : <>
         <section className="money-lead"><h2>{t('revenue')}</h2><p className="money-big num">{money(r.revenue)}</p>{change !== null && <p className="muted">{t('vsPrev', { n: `\u2066${change > 0 ? '+' : ''}${change}%\u2069`, d: span })}</p>}
           {r.revenue > 0 && <Bars key={span} report={r} weekly={span === '90'} money={money} />}</section>
         <dl className="tally wide"><div><dt>{t('visits')}</dt><dd><Rolling value={r.visits} /></dd></div><div><dt>{t('average')}</dt><dd className="num">{money(r.average)}</dd></div><div><dt>{t('tips')}</dt><dd className="num">{money(r.tips)}</dd></div><div><dt>{t('noShows')}</dt><dd><Rolling value={r.noShows} /></dd></div></dl>
@@ -30,6 +32,7 @@ export function Money() {
           <section><h2>{t(owner ? 'byBarber' : 'share')}</h2><div className="scroll-x"><table className="table"><thead><tr><th>{t('barber')}</th><th>{t('visits')}</th><th>{t('revenue')}</th><th className="hide-s">{t('tips')}</th><th>{t('share')}</th></tr></thead><tbody>{r.byBarber.filter(b => b.visits || owner).map(b => { const who = s.barbers.find(x => x.id === b.barberId); return <tr key={b.barberId}><th scope="row"><span><Face name={i.of(who)} photo={who?.photo} size={28} />{i.of(who)}</span></th><td>{b.visits}</td><td>{money(b.revenue)}</td><td className="hide-s">{money(b.tips)}</td><td><b>{money(b.commission + b.tips)}</b></td></tr> })}</tbody></table></div><p className="muted small">{t('payNote')}</p></section>
           <section><h2>{t('popular')}</h2><ul className="ranks">{r.byService.map(x => <li key={x.id}><span>{i.of(x)}</span><span className="num">{money(x.revenue)}</span><i><motion.b initial={{ scaleX: 0 }} animate={{ scaleX: x.revenue / Math.max(1, r.byService[0].revenue) }} transition={{ duration: .5, ease }} /></i></li>)}</ul></section>
         </div>
+        </>}
         {owner && <Statement r={r} from={from} money={money} reload={refresh} />}
         {r.visits > 0 && <Heat heat={r.heat} />}
       </>}

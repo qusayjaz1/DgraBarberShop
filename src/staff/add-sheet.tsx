@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { onWall } from '../../shared/cuts.ts'
 import { hhmm, minutes } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Area, Button, Field, Select, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
@@ -6,7 +7,7 @@ import { useStaff } from './state.tsx'
 
 export type AddKind = 'booking' | 'queue' | 'block'
 export function AddSheet({ kind, onClose, at }: { kind: AddKind; onClose: () => void; at?: { date: string; start: number; barberId: string } }) {
-  const i = useI18n(), { t } = i, { s, owner, act } = useStaff(), run = useRun(), toast = useToast(), team = s.barbers.filter(b => b.active), step = s.settings.slotMinutes
+  const i = useI18n(), { t } = i, { s, owner, act } = useStaff(), run = useRun(), toast = useToast(), team = s.barbers.filter(b => b.active), step = s.settings.slotMinutes, cuts = onWall(s.styles, s.services)
   const [mode, setMode] = useState(kind), [name, setName] = useState(''), [phone, setPhone] = useState(''), [note, setNote] = useState(''), [ids, setIds] = useState<string[]>([]), [notify, setNotify] = useState(false), [styleId, setStyle] = useState(''), [weeks, setWeeks] = useState('0'), [times, setTimes] = useState('8')
   const [date, setDate] = useState(at?.date ?? s.today), [time, setTime] = useState(hhmm(Math.min(1425, at?.start ?? Math.ceil(s.now / step) * step))), [end, setEnd] = useState(hhmm(Math.min(1439, (at?.start ?? Math.ceil(s.now / step) * step) + 60))), [whole, setWhole] = useState(false), [until, setUntil] = useState(at?.date ?? s.today)
   const [barberId, setBarber] = useState(owner ? at?.barberId ?? (kind === 'booking' ? team[0]?.id ?? '' : kind === 'queue' ? 'any' : '') : s.session.barberId)
@@ -30,7 +31,7 @@ export function AddSheet({ kind, onClose, at }: { kind: AddKind; onClose: () => 
         {at && <div className="row"><Button small kind={mode === 'booking' ? 'main' : 'line'} onClick={() => setMode('booking')}>{t('addBooking')}</Button><Button small kind={mode === 'block' ? 'main' : 'line'} onClick={() => setMode('block')}>{t('blockTime')}</Button></div>}
         {mode !== 'block' && <><div className="grid2"><Field label={t('name')} value={name} onChange={e => setName(e.target.value)} dir="auto" autoComplete="off" /><Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" dir="ltr" autoComplete="off" hint={t('optional')} /></div>
           {matches.length > 0 && <div className="row chips">{matches.map(c => <Button key={c.id} small kind="line" onClick={() => { setName(c.name); setPhone(c.phone) }}><bdi>{c.name}</bdi></Button>)}</div>}
-          {mode === 'booking' && s.styles.some(x => x.active) && <Select label={t('cutWanted')} value={styleId} onChange={point} options={[{ value: '', label: '–' }, ...s.styles.map((x, k) => ({ value: x.id, label: `${k + 1}. ${i.of(x)}`, on: x.active })).filter(x => x.on)]} />}
+          {mode === 'booking' && cuts.length > 0 && <Select label={t('cutWanted')} value={styleId} onChange={point} options={[{ value: '', label: '–' }, ...cuts.map((x, k) => ({ value: x.id, label: `${k + 1}. ${i.of(x)}` }))]} />}
           <fieldset><legend>{t('tabServices')}</legend><div className="row chips">{s.services.filter(x => x.active).map(x => <button key={x.id} type="button" className="chip" aria-pressed={ids.includes(x.id)} onClick={() => setIds(l => l.includes(x.id) ? l.filter(y => y !== x.id) : [...l, x.id])}>{i.of(x)}</button>)}</div></fieldset></>}
         {who}
         {mode !== 'queue' && <div className="grid2"><Field label={t('date')} type="date" value={date} onChange={e => setDate(e.target.value)} required />{mode === 'booking' && <Field label={t('time')} type="time" step={300} value={time} onChange={e => setTime(e.target.value)} required />}{mode === 'block' && <Field label={t('lastDay')} type="date" min={date} value={until > date ? until : date} onChange={e => setUntil(e.target.value)} required />}</div>}

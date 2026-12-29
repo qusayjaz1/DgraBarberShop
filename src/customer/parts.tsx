@@ -83,7 +83,7 @@ export function TimePicker({ serviceIds, barberId, length, value, onPick }: { se
         </div>
         <button type="button" className="icon-btn desk" aria-label={t('next')} onClick={() => slide(1)}><ArrowRight className="flip" size={18} /></button>
       </div>
-      {state === 'closed' ? <p className="empty">{t('dayClosed')}</p> : state === 'full' ? <Waitlist key={value.date + lang} date={value.date} serviceIds={serviceIds} barberId={barberId} />
+      {state === 'closed' ? <p className="empty">{t('dayClosed')}</p> : state === 'full' ? <Waitlist key={value.date + lang} date={value.date} serviceIds={serviceIds} length={length} barberId={barberId} />
         : !slots ? <div className="slots" aria-busy="true">{Array.from({ length: 12 }, (_, k) => <span key={k} className="slot ghost" />)}</div>
         : groups.map(([label, from, to]) => { const list = slots.filter(s => s.start >= from && s.start < to); return list.length > 0 && (
           <section key={label}><h3>{t(label)}</h3><div className="slots">{list.map(s => <button key={s.start} type="button" className="slot num" aria-pressed={s.start === value.start} onClick={() => onPick({ ...value, start: s.start })}>{time(s.start)}</button>)}</div></section>
@@ -92,11 +92,11 @@ export function TimePicker({ serviceIds, barberId, length, value, onPick }: { se
   )
 }
 
-function Waitlist({ date, serviceIds, barberId }: { date: string; serviceIds: string[]; barberId: string }) {
+function Waitlist({ date, serviceIds, length, barberId }: { date: string; serviceIds: string[]; length?: number; barberId: string }) {
   const { t, lang, date: fmt } = useI18n(), run = useRun(), [name, setName] = useState(''), [phone, setPhone] = useState(''), [done, setDone] = useState(false)
   if (done) return <p className="empty">{t('waitlistDone', { d: fmt(date) })}</p>
   return (
-    <form className="panel waitlist" onSubmit={e => { e.preventDefault(); void run(async () => { await api('POST', 'waitlist', { name, phone, serviceIds, barberId, date, lang }); setDone(true) }) }}>
+    <form className="panel waitlist" onSubmit={e => { e.preventDefault(); void run(async () => { await api('POST', 'waitlist', { name, phone, serviceIds, length, barberId, date, lang }); setDone(true) }) }}>
       <h3>{t('dayFull')}</h3><p className="muted">{t('waitlistHint')}</p>
       <div className="grid2"><Field label={t('name')} value={name} onChange={e => setName(e.target.value)} autoComplete="name" /><Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" autoComplete="tel" dir="ltr" /></div>
       <Button type="submit" busy={run.busy}>{t('waitlistAsk')}</Button>

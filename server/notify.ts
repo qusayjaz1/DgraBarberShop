@@ -33,13 +33,14 @@ export function twilio(env: Record<string, string | undefined>): Sms {
 }
 
 export interface Outgoing { customerId: string; name: string; kind: Message['kind']; text: string; bookingId?: string; /** Logged for the staff, not sent. */ hold?: boolean }
-type Facts = Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items' | 'code' | 'id'>> & { name: string; lang: Lang }
+type Facts = Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items' | 'code' | 'id'>> & { name: string; lang: Lang; /** This date and every later one of a standing appointment. */ andLater?: boolean }
+const andLater: Record<Lang, string> = { en: ' and all your later dates', ar: ' وكل المواعيد بعده', he: ' וכל התורים שאחריו' }
 
 export function fill(db: Database, template: string, f: Facts, link: string) {
   const barber = db.barbers.find(b => b.id === f.barberId)
   const values: Record<string, string> = {
     shop: say(db.settings, 'shopName', f.lang), name: f.name, link,
-    date: f.date ? formatDate(f.date, f.lang) : '', time: f.start === undefined ? '' : hhmm(f.start),
+    date: f.date ? formatDate(f.date, f.lang) + (f.andLater ? andLater[f.lang] : '') : '', time: f.start === undefined ? '' : hhmm(f.start),
     barber: say(barber, 'name', f.lang), service: (f.items ?? []).map(i => say(i, 'name', f.lang)).join(' + '), code: f.code ?? '',
   }
   return template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '')

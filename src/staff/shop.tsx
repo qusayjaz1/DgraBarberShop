@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Copy, ImagePlus, Pencil, Plus, Printer, Trash2, Tv } from 'lucide-react'
 import { useState } from 'react'
-import { arts } from '../../shared/cuts.ts'
+import { arts, onWall } from '../../shared/cuts.ts'
 import { langs } from '../../shared/lang.ts'
 import type { DayHours, Lang, Product, Service, Settings, StaffBarber, Style, TemplateKey } from '../../shared/types.ts'
 import { hhmm, minutes } from '../../shared/time.ts'
@@ -41,8 +41,8 @@ function In3({ label, k, value, onChange, required, max }: { label: string; k: s
 }
 
 function Cuts() {
-  const i = useI18n(), { t } = i, { s } = useStaff(), act = useAct(), [edit, setEdit] = useState<string>('')
-  return <><p className="muted">{t('emptyShowsEnglish')}</p><ul className="wall edit">{s.styles.map((x, k) => <li key={x.id} className={x.active ? '' : 'off'}><button type="button" className="tile" style={{ background: tileOf(x.art) }} onClick={() => setEdit(x.id)}><b className="tile-no num">{k + 1}</b><CutPic cut={x} /><span className="tile-name"><span>{i.of(x)}</span></span></button><span className="wall-move"><button type="button" className="icon-btn" disabled={!k || act.busy} aria-label={`${t('earlierOnWall')}: ${i.of(x)}`} onClick={() => act('PUT', 'owner/styles/' + x.id, { position: k - 1 })}><ArrowLeft size={18} className="flip" /></button><small className="muted">{!x.active && t('hidden')}</small><button type="button" className="icon-btn" disabled={k === s.styles.length - 1 || act.busy} aria-label={`${t('laterOnWall')}: ${i.of(x)}`} onClick={() => act('PUT', 'owner/styles/' + x.id, { position: k + 1 })}><ArrowRight size={18} className="flip" /></button></span></li>)}</ul><Button kind="line" onClick={() => setEdit('new')}><Plus size={18} />{t('addCut')}</Button>{edit && <CutSheet key={edit} x={s.styles.find(x => x.id === edit) ?? null} onClose={() => setEdit('')} />}</>
+  const i = useI18n(), { t } = i, { s } = useStaff(), act = useAct(), [edit, setEdit] = useState<string>(''), wall = onWall(s.styles, s.services)
+  return <><p className="muted">{t('emptyShowsEnglish')}</p><ul className="wall edit">{s.styles.map((x, k) => <li key={x.id} className={wall.includes(x) ? '' : 'off'}><button type="button" className="tile" style={{ background: tileOf(x.art) }} onClick={() => setEdit(x.id)}>{wall.includes(x) && <b className="tile-no num">{wall.indexOf(x) + 1}</b>}<CutPic cut={x} /><span className="tile-name"><span>{i.of(x)}</span></span></button><span className="wall-move"><button type="button" className="icon-btn" disabled={!k || act.busy} aria-label={`${t('earlierOnWall')}: ${i.of(x)}`} onClick={() => act('PUT', 'owner/styles/' + x.id, { position: k - 1 })}><ArrowLeft size={18} className="flip" /></button><small className="muted">{!wall.includes(x) && t('hidden')}</small><button type="button" className="icon-btn" disabled={k === s.styles.length - 1 || act.busy} aria-label={`${t('laterOnWall')}: ${i.of(x)}`} onClick={() => act('PUT', 'owner/styles/' + x.id, { position: k + 1 })}><ArrowRight size={18} className="flip" /></button></span></li>)}</ul><Button kind="line" onClick={() => setEdit('new')}><Plus size={18} />{t('addCut')}</Button>{edit && <CutSheet key={edit} x={s.styles.find(x => x.id === edit) ?? null} onClose={() => setEdit('')} />}</>
 }
 function CutSheet({ x, onClose }: { x: Style | null; onClose: () => void }) {
   const i = useI18n(), { t } = i, { s, act } = useStaff(), run = useRun(), upload = useRun(), [sure, setSure] = useState(false), [names, setNames] = useState(textsOf(x, 'name')), [f, setF] = useState({ art: x?.art ?? 'fade', photo: x?.photo ?? '', serviceId: x?.serviceId ?? s.services[0]?.id ?? '', active: x?.active ?? true })

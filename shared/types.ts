@@ -56,7 +56,7 @@ export interface QueueEntry {
   date: string; joinedAt: string; status: 'waiting' | 'called' | 'served' | 'left'
 }
 export interface WaitEntry {
-  id: string; name: string; phone: string; lang: Lang; serviceIds: string[]; barberId: string; date: string
+  id: string; name: string; phone: string; lang: Lang; serviceIds: string[]; /** Minutes in one stretch, when a group needs more than the services add up to. */ length?: number; barberId: string; date: string
   createdAt: string; status: 'waiting' | 'notified'
 }
 export interface Customer {
@@ -74,7 +74,7 @@ export interface Message {
 export interface Product extends Named { price: number; cost: number; stock: number; lowAt: number; photo: string; active: boolean }
 export interface SoldItem extends Named { price: number; cost: number; qty: number }
 export interface Sale { id: string; date: string; createdAt: string; items: SoldItem[]; amount: number; method: PayMethod; barberId: string; bookingId: string }
-export interface GiftCard { id: string; code: string; amount: number; balance: number; name: string; method: PayMethod; date: string; createdAt: string }
+export interface GiftCard { id: string; code: string; amount: number; balance: number; name: string; method: PayMethod; date: string; createdAt: string; /** Who sold it. Empty for the owner. */ barberId?: string }
 export interface Expense { id: string; date: string; amount: number; label: string }
 export interface Photo { id: string; image: string; barberId: string; createdAt: string }
 
@@ -102,7 +102,7 @@ export interface Loyalty { every: number; stamps: number; free: boolean }
 export interface CustomerBooking {
   booking: Pick<Booking, 'code' | 'name' | 'phone' | 'items' | 'barberId' | 'date' | 'start' | 'end' | 'price' | 'status' | 'note' | 'reviewed' | 'cut'>
   /** Everyone who came along, this person included. Empty for someone on their own. */
-  party: Pick<Booking, 'code' | 'name' | 'start' | 'status'>[]; /** How long the ones still booked take together. */ partyMinutes: number
+  party: Pick<Booking, 'code' | 'name' | 'date' | 'start' | 'end' | 'items' | 'price' | 'status'>[]; /** How long the ones still booked take together. */ partyMinutes: number
   loyalty: Loyalty; canChange: boolean
 }
 export interface QueuePlace { code: string; status: QueueEntry['status']; ahead: number; minutes: number; name: string }
@@ -112,7 +112,7 @@ export interface StaffState {
   session: Session; settings: Settings; services: Service[]; barbers: StaffBarber[]
   bookings: Booking[]; blocks: Block[]; queue: QueueEntry[]; waitlist: WaitEntry[]; customers: Customer[]
   reviews: Review[]; messages: Message[]; photos: Photo[]
-  styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]; today: string; now: number; smsOn: boolean
+  styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]; /** Money that came in today, by whatever way. */ taken: number; today: string; now: number; smsOn: boolean
 }
 export interface Report {
   revenue: number; tips: number; visits: number; noShows: number; cancelled: number; average: number

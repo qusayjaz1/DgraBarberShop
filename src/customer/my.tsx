@@ -48,7 +48,7 @@ function Mine({ data, onChange, onBack }: { data: CustomerBooking; onChange: (r:
     <div className="wrap mine page">
       <div className="stack">
         <h1>{t(`st_${b.status}`)}</h1>
-        {data.party.length > 1 && <Party data={data} />}
+        {data.party.length > 1 && <Party data={data} total />}
         {b.status === 'booked' && <><div className="row"><Button disabled={!data.canChange} onClick={() => setSheet('move')}>{t('change')}</Button><Button kind="line" disabled={!data.canChange} onClick={() => setSheet('cancel')}>{t('cancelBooking')}</Button></div>
           {!data.canChange && <p className="muted">{t('lateNotice', { n: c.settings.cancelHours })}</p>}{!data.canChange && c.settings.phone && <a className="btn btn-line" href={'tel:' + c.settings.phone.replace(/[^\d+]/g, '')}><Phone size={18} />{t('call')} <bdi dir="ltr">{c.settings.phone}</bdi></a>}</>}
         {(b.status === 'done' || b.status === 'cancelled' || b.status === 'noshow') && <div className="row"><Button onClick={() => go('book', { styleId: b.cut?.id, fade: b.cut?.fade, serviceIds: b.items.map(x => x.id), barberId: b.barberId })}>{t('again')}</Button></div>}

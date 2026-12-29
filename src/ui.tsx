@@ -91,7 +91,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 /** Runs an action once at a time and shows its error. */
 export function useRun() {
   const [busy, setBusy] = useState(false), toast = useToast(), { error } = useI18n()
-  const run = async (fn: () => Promise<unknown>) => { if (busy) return; setBusy(true); try { await fn() } catch (e) { toast(error(e), true) } finally { setBusy(false) } }
+  /** Says whether it worked, so a form can stay open when it did not. */
+  const run = async (fn: () => Promise<unknown>) => { if (busy) return false; setBusy(true); try { await fn(); return true } catch (e) { toast(error(e), true); return false } finally { setBusy(false) } }
   return Object.assign(run, { busy })
 }
 

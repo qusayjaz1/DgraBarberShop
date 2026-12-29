@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { GiftCard, PayMethod, Product } from '../../shared/types.ts'
 import { api } from '../lib/api.ts'
 import { useI18n } from '../lib/i18n.tsx'
-import { Button, ease, Field, ProductPic, Segments, useRun } from '../ui.tsx'
+import { Button, Confirm, ease, Field, ProductPic, Segments, useRun } from '../ui.tsx'
 import { useAct, useStaff } from './state.tsx'
 
 export type Basket = Record<string, number>
@@ -20,7 +20,7 @@ export function Qty({ n, max, onChange, name }: { n: number; max: number; onChan
 }
 
 export function Counter() {
-  const i = useI18n(), { t } = i, { s } = useStaff(), act = useAct(), [basket, setBasket] = useState<Basket>({}), [method, setMethod] = useState<PayMethod>('cash')
+  const i = useI18n(), { t } = i, { s, owner } = useStaff(), act = useAct(), [basket, setBasket] = useState<Basket>({}), [method, setMethod] = useState<PayMethod>('cash')
   const money = (n: number) => i.money(n, s.settings.currency), list = s.products.filter(p => p.active), chosen = list.filter(p => basket[p.id]), total = basketTotal(list, basket), lately = [...s.sales].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 12)
   const put = (id: string, n: number) => setBasket(b => ({ ...b, [id]: n }))
   return (
@@ -33,9 +33,10 @@ export function Counter() {
         <section className="panel basket"><h2>{t('basket')}</h2>
           {chosen.length ? <ul>{chosen.map(p => <li key={p.id}><span className="grow"><b>{i.of(p)}</b><small className="muted num">{money(p.price * basket[p.id])}</small></span><Qty name={i.of(p)} n={basket[p.id]} max={p.stock} onChange={n => put(p.id, n)} /></li>)}</ul> : <p className="muted">{t('basketEmpty')}</p>}
           <PayWith value={method} onChange={setMethod} />
-          <Button busy={act.busy} disabled={!total} onClick={() => act('POST', 'staff/sales', { products: basketItems(basket), method }, t('sold')).then(() => setBasket({}))}>{t('takePayment', { n: money(total) })}</Button></section>
+          <Button busy={act.busy} disabled={!total} onClick={() => act('POST', 'staff/sales', { products: basketItems(basket), method }, t('sold')).then(ok => { if (ok) setBasket({}) })}>{t('takePayment', { n: money(total) })}</Button></section>
       </div>
       <div className="today-cols even"><SellGift /><CheckGift /></div>
+      {owner && s.giftCards.length > 0 && <GiftList />}
       <section><h2>{t('soldLately')}</h2>{lately.length ? <ul className="rows">{lately.map(x => <li key={x.id} className="line still"><span className="line-time num"><small>{i.date(x.date, { weekday: 'short', day: 'numeric' })}</small></span><span className="grow"><b>{x.items.map(p => `${i.of(p)}${p.qty > 1 ? ` ×${p.qty}` : ''}`).join(t('comma'))}</b><small>{t(x.method)}{x.barberId && <>{t('comma')}{i.of(s.barbers.find(b => b.id === x.barberId))}</>}</small></span><span className="num">{money(x.amount)}</span>{!x.bookingId && <Button small kind="quiet" busy={act.busy} onClick={() => act('DELETE', 'staff/sales/' + x.id)}><Undo2 size={16} className="flip" />{t('takeBack')}</Button>}</li>)}</ul> : <p className="empty">{t('nothingSold')}</p>}</section>
     </>
   )
@@ -51,6 +52,13 @@ function SellGift() {
       <AnimatePresence>{card && <motion.div key={card.code} className="gift" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .35, ease }} role="status"><span>{t('giftCard')}{card.name && <>{t('comma')}<bdi>{card.name}</bdi></>}</span><strong dir="ltr">{card.code}</strong><span className="num">{i.money(card.balance, s.settings.currency)}</span><small>{t('giftMade')}</small></motion.div>}</AnimatePresence>
     </section>
   )
+}
+/** Every card with money on it. One nobody has used yet can be taken back, which also takes its sale off the till. */
+function GiftList() {
+  const i = useI18n(), { t } = i, { s, act } = useStaff(), [drop, setDrop] = useState<GiftCard | null>(null), money = (n: number) => i.money(n, s.settings.currency)
+  const list = s.giftCards.filter(g => g.balance > 0).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return <section><h2>{t('giftCards')}</h2>{list.length ? <ul className="rows">{list.map(g => <li key={g.id} className="line still"><span className="grow"><b dir="ltr" className="num">{g.code}</b><small>{g.name && <><bdi>{g.name}</bdi>{t('comma')}</>}<span className="num">{i.date(g.date, { day: 'numeric', month: 'short', year: 'numeric' })}</span>{g.barberId && <>{t('comma')}{i.of(s.barbers.find(b => b.id === g.barberId))}</>}</small></span><span className="num">{money(g.balance)}</span>{g.balance === g.amount && <Button small kind="quiet" onClick={() => setDrop(g)}><Undo2 size={16} className="flip" />{t('takeBack')}</Button>}</li>)}</ul> : <p className="empty">{t('noGifts')}</p>}
+    {drop && <Confirm title={`${t('giftCard')} \u2066${drop.code}\u2069`} text={t('removeSure')} yes={t('takeBack')} no={t('keep')} onClose={() => setDrop(null)} onYes={() => act('DELETE', 'owner/gifts/' + drop.id)} />}</section>
 }
 function CheckGift() {
   const i = useI18n(), { t } = i, { s } = useStaff(), run = useRun(), [code, setCode] = useState(''), [found, setFound] = useState<Pick<GiftCard, 'code' | 'balance' | 'name'> | null>(null)
