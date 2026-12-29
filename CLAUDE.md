@@ -17,3 +17,5 @@ Many barber shops in one app: a finder, booking, walk-in queue, wedding requests
 - **Working time:** ask `dayFor()` in `shared/slots.ts`, never `hours` alone. Every change that can take time away goes through `useAsk()`, so people already booked are never lost.
 - **Private things:** a barber sees only their own clients and never what a client spent. Anything customers receive goes through the public view functions in `server/api.ts`.
 - **Sample data** (`src/demo/`) and its PIN must never reach the production build.
+- **Dragging:** the rules are in `src/lib/drag.ts`. Everything that can be dragged also works with taps and a keyboard. A payment button is `SlidePay`, never a plain button.
+- **Plans:** what a shop pays for being here is in `shared/plans.ts` and the directory, never in the shop's own data. No price is public until the admin has saved one, and a late shop is never closed by itself.

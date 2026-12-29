@@ -13,7 +13,8 @@ import { go, isOpenPage, shopKey, usePage, useRoute, type Page } from './lib/rou
 import { Mark, Wordmark } from './logo.tsx'
 import { Grooms } from './platform/grooms.tsx'
 import { Join } from './platform/join.tsx'
-import { Shops } from './platform/shops.tsx'
+import { PlansPage } from './platform/plans.tsx'
+import { JoinBand, Shops } from './platform/shops.tsx'
 import { Visits } from './platform/visits.tsx'
 import { Opening, Scene, SkyButton } from './scene.tsx'
 import { Button, LangPicker, Link, TabBar } from './ui.tsx'
@@ -61,7 +62,7 @@ function Customer() {
       </header>
       <Main k={page + id} swipe={swipe}>
         {!c.live && page !== 'my' && <p className="closed-note" role="status">{t('notLiveNote')}</p>}
-        {page === 'book' && c.live ? <Book /> : page === 'my' ? <My /> : page === 'queue' ? <Queue /> : page === 'weddings' && c.packages.length > 0 ? <Weddings /> : page === 'with' && barber ? <With key={id} b={barber} /> : <Home />}
+        {page === 'book' && c.live ? <Book /> : page === 'my' ? <My /> : page === 'queue' ? <Queue /> : page === 'weddings' && c.packages.length > 0 ? <Weddings /> : page === 'with' && barber ? <With key={id} b={barber} /> : <><Home />{!at && <JoinBand />}</>}
       </Main>
       <footer className="foot"><span className="foot-name"><Mark size={30} />{shop}</span><span className="row"><SkyButton /><Link to="staff">{t('staff')}</Link></span></footer>
       {page !== 'book' && <TabBar label={shop} tabs={tabs.map(x => ({ key: x.page, label: t(x.word), icon: x.icon, on: x.page === page, to: x.page }))} />}
@@ -69,7 +70,7 @@ function Customer() {
   )
 }
 
-const openTitles: Partial<Record<Page, Word>> = { shops: 'allShops', grooms: 'weddings', visits: 'myBookings', join: 'joinTitle', admin: 'admin' }
+const openTitles: Partial<Record<Page, Word>> = { shops: 'allShops', grooms: 'weddings', visits: 'myBookings', plans: 'plansTitle', join: 'joinTitle', admin: 'admin' }
 function Open() {
   const page = usePage(), { t } = useI18n(), link = (to: Page, word: Word) => <Link to={to} aria-current={page === to ? 'page' : undefined}>{t(word)}</Link>
   useEffect(() => { document.title = `${t(openTitles[page]!)} | Fadeline` }, [page, t])
@@ -77,8 +78,8 @@ function Open() {
   return (
     <div className={`site on-${page}`}>
       <header className="top"><Link to="shops" className="logo"><Wordmark name="Fadeline" /></Link><nav>{link('grooms', 'weddings')}{link('visits', 'myBookings')}<LangPicker /></nav></header>
-      <Main k={page}>{page === 'grooms' ? <Grooms /> : page === 'visits' ? <Visits /> : page === 'join' ? <Join /> : <Shops />}</Main>
-      <footer className="foot"><span className="foot-name"><Mark size={30} />Fadeline</span><span className="row"><SkyButton /><Link to="join">{t('joinLink')}</Link><Link to="admin">{t('admin')}</Link></span></footer>
+      <Main k={page}>{page === 'grooms' ? <Grooms /> : page === 'visits' ? <Visits /> : page === 'plans' ? <PlansPage /> : page === 'join' ? <Join /> : <Shops />}</Main>
+      <footer className="foot"><span className="foot-name"><Mark size={30} />Fadeline</span><span className="row"><SkyButton /><Link to="plans">{t('joinLink')}</Link><Link to="admin">{t('admin')}</Link></span></footer>
     </div>
   )
 }

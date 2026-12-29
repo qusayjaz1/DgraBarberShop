@@ -1,6 +1,7 @@
-import type { AdminShop, AdminState, Database, Directory, Lang, ShopCard, ShopEntry, ShopKind, ShopStatus, WeddingShop } from '../shared/types.ts'
+import type { AdminShop, AdminState, Database, Directory, Lang, OwnerPlan, Plans, ShopCard, ShopEntry, ShopKind, ShopStatus, WeddingShop } from '../shared/types.ts'
 import { onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
+import { isPlan, paid, planFor, priceOf, roomIn, standing, suggested } from '../shared/plans.ts'
 import { hoursFor, nextFree, queueSummary } from '../shared/slots.ts'
 import { addDays, isDate, normalizePhone, shopNow } from '../shared/time.ts'
 import { freeFor } from '../shared/weddings.ts'
@@ -15,6 +16,7 @@ const CARD_AGE = 60e3, TEXTS_PER_SHOP = 300
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
 const str = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0, max) : ''
 const plain = (v: unknown, max: number) => str(v, max + 20).replace(/[\s:/\\@]+|\.(?=\S)/g, ' ').trim().slice(0, max)
+const perOf = (v: unknown) => v === 'year' ? 'year' as const : 'month' as const
 const kindOf = (v: unknown): ShopKind => v === 'solo' || v === 'wedding' ? v : 'shop'
 
 /** One shop's own corner of the store. Nothing in it can reach another shop's keys. */
@@ -48,13 +50,25 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     }
     throw new HttpError(503, 'busy')
   }
+  /** The plans run on one clock, wherever a shop is. */
+  const day = () => shopNow(clock(), 'Asia/Jerusalem').date
+  /** Prices nobody has saved yet are a suggestion to the admin, not an offer to anyone. */
+  const shown = ({ how: _, ...plans }: Plans) => plans.set ? plans : { ...plans, list: plans.list.map(p => ({ ...p, month: 0, year: 0 })) }
+  const ownerPlan = ({ plan }: ShopEntry, { plans = suggested }: Directory): OwnerPlan | null => {
+    if (!plan) return null
+    const p = priceOf(plans, plan.id)
+    return { id: plan.id, per: plan.per, until: plan.until, standing: standing(plan, day()), price: plans.set ? p[plan.per] : 0, currency: plans.currency, barbers: p.barbers, how: plans.how, plans: shown(plans).list }
+  }
+  /** The free days start once, on the day customers can first book. */
+  const begin = (e: ShopEntry, dir: Directory) => { if (e.plan && !e.plan.until) e.plan.until = addDays(day(), (dir.plans ?? suggested).trialDays) }
+
   const baseOf = (id: string) => id === FIRST ? '' : '/s/' + id
   const shopApi = (e: ShopEntry, dir: Directory, base = baseOf(e.id)) => {
     const live = e.status === 'live'
     // A shop nobody has approved must not send texts someone else pays for.
     return createApi({
       store: cornerOf(store, e.id), shared: store, sms: live ? sms : { ...sms, on: false, send: async () => false }, now: clock, inlineImages, live, needsOwner: e.id === FIRST, base, shops: dir.shops.filter(s => s.status === 'live').length,
-      setupCode: e.invite || (e.id === FIRST ? setupCode : randomCode(24)), textsPerDay: e.id === FIRST ? undefined : TEXTS_PER_SHOP,
+      setupCode: e.invite || (e.id === FIRST ? setupCode : randomCode(24)), textsPerDay: e.id === FIRST ? undefined : TEXTS_PER_SHOP, plan: ownerPlan(e, dir),
     })
   }
   const limit = async (req: Request, bucket: string, max: number, windowMs: number) => {
@@ -113,14 +127,27 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     for (;;) { const { dir } = await directory(); room(dir); id = addressFor(dir, name, taken); if (await cornerOf(store, id).set('db', db, null)) break; taken.push(id); check(taken.length < 20, 503, 'busy') }
     try { await change(dir => {
       room(dir)
-      dir.shops.push({ id, kind, status: 'waiting', contact: { name: plain(v.owner, 40) || barber, phone }, createdAt: clock().toISOString(), invite })
+      dir.shops.push({ id, kind, status: 'waiting', contact: { name: plain(v.owner, 40) || barber, phone }, createdAt: clock().toISOString(), invite, plan: { id: isPlan(v.plan) ? v.plan : planFor(kind), per: perOf(v.per), until: '', payments: [] } })
     }) } catch (e) { await cornerOf(store, id).delete('db'); throw e }
-    if (status !== 'waiting') await change(dir => { const e = dir.shops.find(x => x.id === id); if (e) e.status = status; note(dir, 'added', id) })
+    if (status !== 'waiting') await change(dir => { const e = dir.shops.find(x => x.id === id); if (e) { e.status = status; begin(e, dir) } note(dir, 'added', id) })
     return { shop: id, invite, db, lang }
   }
   const note = (dir: Directory, what: Directory['log'][number]['what'], shop: string) => { dir.log = [{ at: clock().toISOString(), what, shop }, ...dir.log].slice(0, 100) }
 
+  /** An owner moving to another plan. It counts from the next payment, and the barbers they have must fit. */
+  async function changePlan(req: Request, e: ShopEntry, body: any) {
+    const { db } = await loadDatabase(cornerOf(store, e.id)), token = (req.headers.get('authorization') ?? '').replace(/^Bearer /, '')
+    check((await readToken(db, token, clock()))?.role === 'owner', 401, 'signIn'); check(e.plan, 404, 'notFound'); check(isPlan(body?.plan), 400, 'action')
+    return json(await change(dir => {
+      const own = dir.shops.find(s => s.id === e.id)
+      check(own?.plan, 404, 'notFound'); check(db.barbers.filter(b => b.active).length <= roomIn(dir.plans ?? suggested, body.plan), 409, 'planSmall')
+      Object.assign(own.plan, { id: body.plan, per: perOf(body.per) })
+      return ownerPlan(own, dir)
+    }))
+  }
+
   async function publicRoute(req: Request, route: string, url: URL, body: any): Promise<Response | null> {
+    if (route === 'GET plans') return json(shown((await directory()).dir.plans ?? suggested))
     if (route === 'GET shops') {
       const { dir } = await directory(), cards = await Promise.all(dir.shops.filter(s => s.status === 'live').map(card))
       return json({ shops: cards.filter(c => c !== null), needsAdmin: !dir.adminPinHash })
@@ -184,7 +211,13 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
           return { ...e, name: db.settings.shopName, nameAr: db.settings.shopNameAr, nameHe: db.settings.shopNameHe, contact: { ...e.contact, phone: e.contact.phone || db.settings.phone }, barbers: db.barbers.filter(b => b.active).length, bookings: db.bookings.filter(b => b.date >= since && b.status !== 'cancelled').length, hasOwner: !!db.ownerPinHash, broken: false }
         } catch (error) { console.error('Shop not readable', e.id, error); return { ...e, name: e.id, nameAr: '', nameHe: '', barbers: 0, bookings: 0, hasOwner: false, broken: true } }
       }))
-      return json({ shops, log: dir.log } satisfies AdminState)
+      return json({ shops, log: dir.log, plans: dir.plans ?? suggested, today: day() } satisfies AdminState)
+    }
+    if (route === 'PUT admin/plans') {
+      const whole = (v: unknown, max: number) => { check(Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max, 400, 'amount'); return v as number }
+      const list = suggested.list.map(p => { const v = Array.isArray(body.list) ? body.list.find((x: any) => x?.id === p.id) : null, month = whole(v?.month, 100_000), year = whole(v?.year, 1_000_000); check(month && year, 400, 'amount'); return { id: p.id, barbers: p.barbers, month, year } })
+      const plans: Plans = { set: true, currency: str(body.currency, 4) || '₪', trialDays: whole(body.trialDays, 365), how: str(body.how, 300), list }
+      return json(await asAdmin(d => d.plans = plans))
     }
     if (route === 'PUT admin/pin') {
       check(/^\d{6,12}$/.test(pin), 400, 'pinShort'); check((await allowAttempt(store, 'admin', 'change-pin', 5, 900e3, clock())).ok, 429, 'locked'); check(await pinMatches(str(body.current, 20), dir.adminPinHash), 403, 'wrongPin')
@@ -192,9 +225,18 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
       return json({ token: await asAdmin(d => { d.adminPinHash = hash; d.adminPinVersion++; return adminToken(d) }) })
     }
     if (route === 'POST admin/shops') { const { shop, invite } = await open(body, 'live', ''); return json({ shop, invite }, 201) }
-    const one = path.match(/^admin\/shops\/([a-z0-9-]+)(\/invite)?$/), known = one && dir.shops.find(s => s.id === one[1])
+    const one = path.match(/^admin\/shops\/([a-z0-9-]+)(\/invite|\/paid)?$/), known = one && dir.shops.find(s => s.id === one[1])
     check(known, 404, 'notFound')
-    if (one[2] && req.method === 'POST') {
+    if (one[2] === '/paid' && (req.method === 'POST' || req.method === 'DELETE')) {
+      return json(await asAdmin(d => {
+        const e = d.shops.find(s => s.id === known.id)
+        check(e?.plan?.until, 409, 'notActive')
+        if (req.method === 'DELETE') { const [last, ...rest] = e.plan.payments; check(last, 409, 'notActive'); e.plan.until = last.from; e.plan.payments = rest; note(d, 'unpaid', e.id) }
+        else { check(d.plans?.set, 409, 'noPrices'); e.plan = paid(e.plan, priceOf(d.plans, e.plan.id)[e.plan.per], day(), clock().toISOString()); note(d, 'paid', e.id) }
+        return e.plan
+      }))
+    }
+    if (one[2] === '/invite' && req.method === 'POST') {
       const invite = randomCode(10)
       await asAdmin(d => { d.shops.find(s => s.id === known.id)!.invite = invite; note(d, 'invite', known.id) })
       await transact(cornerOf(store, known.id), db => { db.ownerPinHash = ''; db.ownerPinVersion++ })
@@ -202,7 +244,7 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     }
     if (!one[2] && req.method === 'PUT') {
       check(['live', 'paused'].includes(body.status), 400, 'action')
-      return json(await asAdmin(d => { const e = d.shops.find(s => s.id === known.id)!; e.status = body.status; if (body.kind) e.kind = kindOf(body.kind); note(d, body.status, e.id); return e }))
+      return json(await asAdmin(d => { const e = d.shops.find(s => s.id === known.id)!; e.status = body.status; if (e.status === 'live') begin(e, d); if (body.kind) e.kind = kindOf(body.kind); note(d, body.status, e.id); return e }))
     }
     if (!one[2] && req.method === 'DELETE') {
       await asAdmin(d => { const e = d.shops.find(s => s.id === known.id); check(e?.status === 'waiting', 409, 'stillOpen'); d.shops = d.shops.filter(s => s !== e); note(d, 'removed', known.id) })
@@ -221,6 +263,7 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
         if (!url.pathname.startsWith('/api/platform/')) {
           const { dir } = await directory(), e = dir.shops.find(s => s.id === (shop ? shop[1] : FIRST))
           check(e, 404, 'noShop')
+          if (req.method === 'PUT' && url.pathname.endsWith('/owner/plan')) return await changePlan(req, e, await req.json().catch(() => null))
           return await shopApi(e, dir, shop ? '/s/' + e.id : '').fetch(req)
         }
         const path = url.pathname.replace('/api/platform/', '').replace(/\/+$/, ''), route = `${req.method} ${path}`

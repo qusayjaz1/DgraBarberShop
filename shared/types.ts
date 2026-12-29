@@ -148,7 +148,7 @@ export interface StaffState {
   bookings: Booking[]; blocks: Block[]; queue: QueueEntry[]; waitlist: WaitEntry[]; customers: Customer[]
   reviews: Review[]; messages: Message[]; photos: Photo[]
   styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]; /** Money that came in today, by whatever way. */ taken: number; today: string; now: number; smsOn: boolean
-  packages: Package[]; weddings: Wedding[]; live: boolean
+  packages: Package[]; weddings: Wedding[]; live: boolean; plan: OwnerPlan | null
 }
 export interface Report {
   revenue: number; tips: number; visits: number; noShows: number; cancelled: number; average: number
@@ -170,11 +170,22 @@ export interface Report {
 /** A shop with a team, someone working alone, or someone who does weddings. */
 export type ShopKind = 'shop' | 'solo' | 'wedding'
 export type ShopStatus = 'waiting' | 'live' | 'paused'
-export interface ShopEntry { id: string; kind: ShopKind; status: ShopStatus; contact: { name: string; phone: string }; createdAt: string; /** Lets an owner without a PIN make one. */ invite: string }
+export interface ShopEntry { id: string; kind: ShopKind; status: ShopStatus; contact: { name: string; phone: string }; createdAt: string; /** Lets an owner without a PIN make one. */ invite: string; /** What it pays for being here. The first shop, and any from before there were plans, have none. */ plan?: ShopPlan }
+export type PlanId = 'solo' | 'shop' | 'house'
+export type Per = 'month' | 'year'
+export interface PlanPrice { id: PlanId; /** Nought for any number. */ barbers: number; month: number; year: number }
+/** `set` is false until the admin has saved prices, and then no price is shown to anyone. `how` tells an owner how to pay. */
+export interface Plans { set: boolean; currency: string; trialDays: number; how: string; list: PlanPrice[] }
+/** `until` is the last day that is free or paid, and empty while the shop waits for approval. */
+export interface ShopPlan { id: PlanId; per: Per; until: string; payments: { at: string; amount: number; per: Per; /** The last day before this payment, to go back to. */ from: string }[] }
+export type Standing = 'waiting' | 'trial' | 'paid' | 'due'
+/** What an owner sees of it. */
+export interface OwnerPlan { id: PlanId; per: Per; until: string; standing: Standing; price: number; currency: string; barbers: number; how: string; plans: PlanPrice[] }
 export interface Directory {
+  plans?: Plans
   secret: string; adminPinHash: string; adminPinVersion: number; shops: ShopEntry[]
   /** What the admin did, newest first. */
-  log: { at: string; what: ShopStatus | 'added' | 'invite' | 'removed'; shop: string }[]
+  log: { at: string; what: ShopStatus | 'added' | 'invite' | 'removed' | 'paid' | 'unpaid'; shop: string }[]
 }
 /** What anyone may know about a shop without opening it. */
 export interface ShopCard extends Named {
@@ -187,4 +198,4 @@ export interface ShopCard extends Named {
 }
 export interface WeddingShop { shop: ShopCard; packages: Package[]; barbers: (Named & { photo: string; specialty: string; specialtyAr: string; specialtyHe: string; free: boolean | null })[] }
 export interface AdminShop extends ShopEntry, Omit<Named, 'id'> { barbers: number; bookings: number; hasOwner: boolean; broken: boolean }
-export interface AdminState { shops: AdminShop[]; log: Directory['log'] }
+export interface AdminState { shops: AdminShop[]; log: Directory['log']; plans: Plans; today: string }

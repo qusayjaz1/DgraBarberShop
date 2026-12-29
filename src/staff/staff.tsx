@@ -1,6 +1,7 @@
 import './staff.css'
 import { Banknote, CalendarDays, Clock3, Ellipsis, Gem, LogOut, MessageSquare, Scissors, ShoppingBag, Store, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { daysBetween } from '../../shared/time.ts'
 import { api, setToken } from '../lib/api.ts'
 import { useShop } from '../lib/data.tsx'
 import { useSwipe } from '../lib/drag.ts'
@@ -18,7 +19,7 @@ import { Messages } from './messages.tsx'
 import { Money } from './money.tsx'
 import { Screen as Tv } from './screen.tsx'
 import { signedIn, signOut, useSession } from './session.ts'
-import { Shop } from './shop.tsx'
+import { Shop, useStanding } from './shop.tsx'
 import { StaffProvider, useStaff } from './state.tsx'
 import { Today } from './today.tsx'
 import { StaffWeddings } from './weddings.tsx'
@@ -43,6 +44,7 @@ function Frame() {
   const me = s.barbers.find(b => b.id === s.session.barberId), badges: Partial<Record<Page, number>> = { 'staff-shop': s.reviews.filter(r => r.status === 'pending').length, 'staff-weddings': s.weddings.filter(w => w.status === 'new' && w.date >= s.today).length }
   const item = (n: typeof nav[number], onGo?: () => void) => <Link key={n.page} to={n.page} onGo={onGo} aria-current={n.page === current ? 'page' : undefined}><n.icon size={20} /><span>{t(n.word)}</span>{!!badges[n.page] && <em className="num">{badges[n.page]}</em>}</Link>
   const out = <button type="button" onClick={signOut}><LogOut size={18} className="flip" />{t('signOut')}</button>
+  const said = useStanding(), ending = !!s.plan?.until && (s.plan.standing === 'due' || daysBetween(s.today, s.plan.until) <= 7)
   const at = items.findIndex(n => n.page === current), from = useRef(0)
   const swipe = useSwipe(i.rtl, way => { const to = items[at + way]; if (to) { from.current = way; go(to.page) } })
   useEffect(() => { from.current = 0 }, [current])
@@ -51,7 +53,7 @@ function Frame() {
     <div className="desk-frame">
       <aside className="side"><Link to="home" className="logo"><Wordmark name={i.text(s.settings, 'shopName')} size={24} /></Link><nav>{items.map(n => item(n))}</nav>
         <div className="side-end"><span className="side-me"><Face name={owner ? t('owner') : i.of(me)} photo={me?.photo} size={32} />{owner ? t('owner') : i.of(me)}</span><LangPicker />{out}</div></aside>
-      <main className="desk-main" key={current} style={{ '--from': `${from.current * (i.rtl ? -72 : 72)}px` } as React.CSSProperties} onPointerDown={swipe}>{!s.live && <p className="notice">{t('waitingNote')}</p>}<Screen /></main>
+      <main className="desk-main" key={current} style={{ '--from': `${from.current * (i.rtl ? -72 : 72)}px` } as React.CSSProperties} onPointerDown={swipe}>{!s.live && <p className="notice">{t('waitingNote')}</p>}{ending && <div className="notice row between"><span>{said}</span><Button small kind="line" onClick={() => go('staff-shop', { code: 'tabPlan' })}>{t('yourPlan')}</Button></div>}<Screen /></main>
       <TabBar label={t('staff')} tabs={[...items.slice(0, 4).map(n => ({ key: n.page, label: t(n.word), icon: n.icon, on: n.page === current, to: n.page, badge: badges[n.page] })), { key: 'more', label: t('more'), icon: Ellipsis, on: at > 3, onTap: () => setMore(true) }]} />
       {more && <Sheet title={t('more')} onClose={() => setMore(false)}><div className="more-list">{items.slice(4).map(n => item(n, () => setMore(false)))}<LangPicker />{out}</div></Sheet>}
       {opened && <BookingSheet key={opened} />}

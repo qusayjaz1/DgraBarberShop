@@ -7,6 +7,7 @@ import { api } from '../lib/api.ts'
 import { favourites, usePoll } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
 import { Button, CutPic, Field, Link, MiniPole, Select, useRun } from '../ui.tsx'
+import { usePlans } from './plan-bits.tsx'
 
 export const useShops = () => usePoll(() => api<{ shops: ShopCard[]; needsAdmin: boolean }>('GET', 'platform/shops'), 60_000, [])
 /** Asks the browser where the person is. Only this page ever sees the answer. */
@@ -38,9 +39,15 @@ export function Shops() {
         {data && !list.length ? <div className="empty"><p>{t(on.mine && !favs.length ? 'noFavourites' : 'noShops')}</p><Button kind="line" onClick={clear}>{t('clearSearch')}</Button></div>
           : <ul className="fronts">{list.map(x => <Front key={x.id} x={x} here={here} fav={favs.includes(x.id)} onFav={() => setFavs(favourites.flip(x.id))} />)}</ul>}
       </section>
-      <section className="join-band"><div><h2>{t('joinTitle')}</h2><p>{t('joinLead')}</p></div><Link to="join" className="btn btn-light">{t('joinLink')}</Link></section>
+      <JoinBand />
     </>
   )
+}
+
+/** The way in for barbers, at the foot of the main page. */
+export function JoinBand() {
+  const { t, money } = useI18n(), { data } = usePlans(), from = data?.set ? Math.min(...data.list.map(p => p.month)) : 0
+  return <section className="join-band"><div><h2>{t('joinTitle')}</h2><p>{t('joinLead')}{from > 0 && <> {t('planFrom', { n: money(from, data!.currency) })}</>}</p></div><Link to="plans" className="btn btn-light">{t('seePlans')}</Link></section>
 }
 
 const walls = ['wine', 'teal', 'brass', 'green', 'plum']

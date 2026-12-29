@@ -2,6 +2,7 @@ import type {
   AffectedBooking, Barber, Block, DateHours, Wedding, WeddingView, Offer, Package, Booking, BookedItem, Customer, CustomerBooking, Cut, Database, DayHours, Expense, GiftCard, Loyalty, Message, PayMethod, Product, PublicConfig,
   QueueEntry, QueuePlace, Sale, Service, Session, Settings, StaffState, Style, TemplateKey,
 } from '../shared/types.ts'
+import type { OwnerPlan } from '../shared/types.ts'
 import { arts, onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
 import { addDays, daysBetween, isDate, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
@@ -24,6 +25,8 @@ export interface ApiOptions { store: Store; sms: Sms; now?: () => Date; setupCod
   shops?: number
   /** How many texts a day the staff may send, when several shops share one phone account. */
   textsPerDay?: number
+  /** What this shop pays for being here, and with it how many barbers it has room for. */
+  plan?: OwnerPlan | null
   /** Where counts that go across every shop are kept. */ shared?: Store }
 
 const KEEP_DAYS = 120
@@ -87,7 +90,7 @@ function applySettings(s: Settings, v: Record<string, unknown>) {
   }
 }
 
-export function createApi({ store, sms, now: clock = () => new Date(), setupCode, inlineImages, base = '', live = true, needsOwner = false, shops = 1, textsPerDay, shared = store }: ApiOptions) {
+export function createApi({ store, sms, now: clock = () => new Date(), setupCode, inlineImages, base = '', live = true, needsOwner = false, shops = 1, textsPerDay, plan = null, shared = store }: ApiOptions) {
   const site = (url: URL) => url.origin + base, pictures = `/api${base}/img/`
   const at = (db: Database): Moment => shopNow(clock(), db.settings.timezone)
 
@@ -727,7 +730,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       reviews: owner ? db.reviews : db.reviews.filter(r => r.barberId === session.barberId && r.status === 'shown'),
       messages: owner ? db.messages : [], photos: db.photos, today: now.date, now: now.minute, smsOn: sms.on,
       taken: takenOn(db, now.date, owner ? '' : session.barberId), styles: db.styles, products: owner ? db.products : db.products.map(p => ({ ...p, cost: 0 })), sales: db.sales.filter(x => x.date >= since && (owner || x.barberId === session.barberId)).map(x => owner ? x : forBarber(x)),
-      live, packages: db.packages, weddings: db.weddings.filter(w => answers(db, session, w)),
+      live, plan: owner ? plan : null, packages: db.packages, weddings: db.weddings.filter(w => answers(db, session, w)),
       giftCards: owner ? db.giftCards : [], expenses: owner ? db.expenses.filter(e => e.date >= addDays(now.date, -100)) : [],
     }
   }
@@ -839,6 +842,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       check(!pin || /^\d{6,12}$/.test(pin), 400, 'pinShort')
       const hash = pin ? await hashPin(pin) : ''
       return json(await change(db => {
+        const working = () => db.barbers.filter(x => x.active).length, before = working()
         let b = db.barbers.find(x => x.id === id)
         if (!b) { check(id === 'new', 404, 'notFound'); check(str(body.name, 40), 400, 'name'); check(db.barbers.length < 60, 409, 'tooManyPhotos'); db.barbers.push(b = newBarber()) }
         applyTexts(b, body, 'name', 40, true); applyTexts(b, body, 'specialty', 60); applyTexts(b, body, 'bio', 400)
@@ -848,6 +852,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
         if ('serviceIds' in body) b.serviceIds = someServices(db, body.serviceIds)
         for (const k of ['ownsHours', 'anyHours', 'weddings'] as const) if (typeof body[k] === 'boolean') b[k] = body[k]
         if (typeof body.active === 'boolean' && body.active !== b.active) { b.active = body.active; if (!b.active) b.pinVersion++ }
+        check(!plan?.barbers || working() <= Math.max(plan.barbers, before), 409, 'planFull')
         if (hash) { b.pinHash = hash; b.pinVersion++ }
         return safe(b)
       }))

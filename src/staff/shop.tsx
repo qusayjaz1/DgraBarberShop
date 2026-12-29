@@ -16,15 +16,16 @@ import { Stars } from '../customer/home.tsx'
 import { In3, PhotoPick, readPhoto, textsOf, type Texts } from './bits.tsx'
 import { Hours } from './hours.tsx'
 import { bookingUrl, Qr } from './qr.tsx'
+import { PerPick, PlanChoices, usePlanPrice } from '../platform/plan-bits.tsx'
 import { useAct, useStaff } from './state.tsx'
 
-const tabs = ['tabCuts', 'tabServices', 'tabProducts', 'tabTeam', 'tabHours', 'tabPackages', 'tabReviews', 'tabPhotos', 'tabSettings', 'tabShare'] as const
+const tabs = ['tabCuts', 'tabServices', 'tabProducts', 'tabTeam', 'tabHours', 'tabPackages', 'tabReviews', 'tabPhotos', 'tabSettings', 'tabShare', 'tabPlan'] as const
 export function Shop() {
-  const { t } = useI18n(), [tab, setTab] = useState<typeof tabs[number]>(() => tabs.find(x => x === handoff.code) ?? 'tabCuts')
+  const { t } = useI18n(), { s } = useStaff(), mine = tabs.filter(x => x !== 'tabPlan' || s.plan), [tab, setTab] = useState<typeof tabs[number]>(() => mine.find(x => x === handoff.code) ?? 'tabCuts')
   // A swipe goes through these tabs first, and past the ends to the pages around them.
-  useInnerSwipe(way => { const to = tabs[tabs.indexOf(tab) + way]; if (to) setTab(to); return !!to })
-  const Tab = { tabCuts: Cuts, tabServices: Services, tabProducts: Products, tabTeam: Team, tabHours: Hours, tabPackages: Packages, tabReviews: Reviews, tabPhotos: Photos, tabSettings: SettingsForm, tabShare: Share }[tab]
-  return <><header className="desk-head"><h1>{t('shop')}</h1></header><Segments label={t('shop')} value={tab} onChange={setTab} options={tabs.map(value => ({ value, label: t(value) }))} /><div className="tab" key={tab}><Tab /></div></>
+  useInnerSwipe(way => { const to = mine[mine.indexOf(tab) + way]; if (to) setTab(to); return !!to })
+  const Tab = { tabCuts: Cuts, tabServices: Services, tabProducts: Products, tabTeam: Team, tabHours: Hours, tabPackages: Packages, tabReviews: Reviews, tabPhotos: Photos, tabSettings: SettingsForm, tabShare: Share, tabPlan: PlanTab }[tab]
+  return <><header className="desk-head"><h1>{t('shop')}</h1></header><Segments label={t('shop')} value={tab} onChange={setTab} options={mine.map(value => ({ value, label: t(value) }))} /><div className="tab" key={tab}><Tab /></div></>
 }
 
 function Cuts() {
@@ -57,6 +58,19 @@ function ProductSheet({ p, onClose }: { p: Product | null; onClose: () => void }
     <Toggle label={t('active')} on={active} onChange={setActive} />
     <div className="row between">{p ? <Button kind="quiet" className="bad" onClick={() => setSure(true)}><Trash2 size={16} />{t('remove')}</Button> : <span />}<Button type="submit" busy={run.busy || upload.busy}>{t('save')}</Button></div></form>
     {sure && p && <Confirm title={i.of(p)} text={t('removeSure')} yes={t('remove')} no={t('keep')} onClose={() => setSure(false)} onYes={async () => { await act('DELETE', 'owner/products/' + p.id); onClose() }} />}</Sheet>
+}
+
+/** What the shop pays for being here. Moving to another size counts from the next payment. */
+export function useStanding() {
+  const i = useI18n(), { t } = i, { s } = useStaff(), p = s.plan, d = p?.until ? i.date(p.until, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+  return p ? t(({ waiting: 'planWaiting', trial: 'planTrial', paid: 'planPaid', due: 'planDue' } as const)[p.standing], { d }) : ''
+}
+function PlanTab() {
+  const { t } = useI18n(), { s } = useStaff(), p = s.plan!, act = useAct(), said = useStanding(), price = usePlanPrice(), [id, setId] = useState(p.id), [per, setPer] = useState(p.per), all = { currency: p.currency, list: p.plans }
+  return <><p className={p.standing === 'due' ? 'notice' : 'lead'}>{said}</p>
+    <dl className="move-lines"><dt>{t('yourPlan')}</dt><dd><b>{t(`plan_${p.id}`)}</b>{t('comma')}<span className="num">{price(all, p.id, p.per)}</span></dd>{p.how && <><dt>{t('howToPay')}</dt><dd><bdi className="pre">{p.how}</bdi></dd></>}</dl>
+    <h2>{t('changePlan')}</h2>{p.price > 0 && <PerPick value={per} onChange={setPer} />}<PlanChoices plans={all} value={id} per={per} onPick={setId} /><p className="muted">{t('changePlanHint')}</p>
+    <Button busy={act.busy} disabled={id === p.id && per === p.per} onClick={() => act('PUT', 'owner/plan', { plan: id, per }, t('saved'))}>{t('save')}</Button></>
 }
 
 function Services() {

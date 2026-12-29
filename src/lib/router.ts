@@ -1,10 +1,11 @@
 import { useMemo, useSyncExternalStore } from 'react'
+import type { Per, PlanId } from '../../shared/types.ts'
 
 /** Pages that belong to no shop: the list of shops, weddings everywhere, bookings on this phone, signing up, and the admin. */
-export type OpenPage = 'shops' | 'grooms' | 'visits' | 'join' | 'admin'
+export type OpenPage = 'shops' | 'grooms' | 'visits' | 'plans' | 'join' | 'admin'
 export type ShopPage = 'home' | 'book' | 'my' | 'queue' | 'with' | 'weddings' | 'staff' | 'staff-calendar' | 'staff-clients' | 'staff-money' | 'staff-counter' | 'staff-screen' | 'staff-messages' | 'staff-shop' | 'staff-me' | 'staff-weddings'
 export type Page = OpenPage | ShopPage
-const open: Page[] = ['shops', 'grooms', 'visits', 'join', 'admin']
+const open: Page[] = ['shops', 'grooms', 'visits', 'plans', 'join', 'admin']
 const inShop: Page[] = ['home', 'book', 'my', 'queue', 'with', 'weddings', 'staff', 'staff-calendar', 'staff-clients', 'staff-money', 'staff-counter', 'staff-screen', 'staff-messages', 'staff-shop', 'staff-me', 'staff-weddings']
 export const isOpenPage = (p: Page): p is OpenPage => open.includes(p)
 
@@ -36,7 +37,7 @@ export function href(p: Page, at: At = {}) {
 }
 
 /** What the next page should start with, such as a service already picked on the home page. */
-export let handoff: { serviceId?: string; serviceIds?: string[]; barberId?: string; styleId?: string; fade?: 'low' | 'mid' | 'high' | ''; code?: string; phone?: string; date?: string; packageId?: string } = {}
+export let handoff: { serviceId?: string; serviceIds?: string[]; barberId?: string; styleId?: string; fade?: 'low' | 'mid' | 'high' | ''; code?: string; phone?: string; date?: string; packageId?: string; plan?: PlanId; per?: Per } = {}
 export function go(p: Page, carry: typeof handoff = {}, at: At = {}, replace?: boolean) {
   handoff = carry
   const to = href(p, at)

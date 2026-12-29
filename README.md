@@ -13,12 +13,16 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Move, cancel or repeat a booking with the code and phone number, alone or for the whole group
 - Waitlist for full days, loyalty card, reviews, calendar links, products on the shelf
 
+- On a phone: tabs at the bottom to tap or slide along, and pages to swipe between
+
 **Barbers**
 - Set their own weekly hours, breaks, every-other-week pattern, single days on and off, time off and rest between clients; pause online booking
 - When a change touches people already booked: keep them, hand them to a free colleague, or cancel with a message
 - Their own page, photos, link with a QR code, and PIN; wedding requests if they do weddings
 - Own chair, bookings, queue, calendar, clients and earnings, behind a PIN
 - The chosen haircut drawn on every booking
+- Drag a booking to another time, barber or day, after which the app asks before it saves
+- Drag to pay, so a stray touch never takes money; two taps do the same
 - Start, finish, take payment and tips, sell products, take gift cards, no-show, move, cancel, undo
 - Standing appointments every 1 to 8 weeks, and time off over several days
 - Notes on what each client likes, past visits, and who has not been back in six weeks
@@ -32,6 +36,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - A poster with a QR code for the mirror, and a waiting-room screen for a TV
 
 **Admin** (`/admin`)
+- Set what a place here costs, by the month or the year (`/plans`), see which shops are on free days, paid or late, and note a payment. Nothing is charged online, and a late shop stays open until the admin pauses it
 - Approve shops that ask to join (`/join`), or add one and send its owner a one-time code
 - Pause and reopen shops, and see what was done. No view into a shop's clients or money
 

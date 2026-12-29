@@ -1,4 +1,5 @@
-import type { Barber, Booking, Customer, Cut, Database, Directory, Named, Package, Product, Service, ShopEntry, ShopKind, Style, Wedding } from '../../shared/types.ts'
+import type { Barber, Booking, Customer, Cut, Database, Directory, Named, Package, Product, Service, ShopEntry, ShopKind, ShopPlan, Style, Wedding } from '../../shared/types.ts'
+import { suggested } from '../../shared/plans.ts'
 import { addDays, shopNow, weekday } from '../../shared/time.ts'
 import { hashPin } from '../../server/auth.ts'
 import { freshDatabase, newBarber, newId, randomCode } from '../../server/db.ts'
@@ -152,9 +153,11 @@ export async function sampleDatabase(now: Date, midday = false, p: Profile = mai
 /** Everything `npm run dev` and the demo start with: six open shops, one waiting for approval, and an admin. */
 export async function sampleStore(now: Date, midday = false): Promise<[string, string][]> {
   const pinHash = await hashPin(DEMO_PIN), created = (days: number) => new Date(now.getTime() - days * 864e5).toISOString()
-  const entry = (p: Profile, k: number): ShopEntry => ({ id: p.id, kind: p.kind, status: 'live', contact: { name: p.team[0]?.name ?? 'Ahmad', phone: `059 000 0${100 + k * 11}` }, createdAt: created(90 - k * 9), invite: '' })
+  const entry = (p: Profile, k: number): ShopEntry => ({ id: p.id, kind: p.kind, status: 'live', contact: { name: p.team[0]?.name ?? 'Ahmad', phone: `059 000 0${100 + k * 11}` }, createdAt: created(90 - k * 9), invite: '', ...(p.id === 'main' ? {} : { plan: plan(p, k) }) })
+  const day = (n: number) => shopNow(new Date(now.getTime() + n * 864e5), 'Asia/Jerusalem').date
+  const plan = (p: Profile, k: number): ShopPlan => { const id = p.kind === 'shop' ? 'shop' as const : 'solo' as const, per = k % 2 ? 'month' as const : 'year' as const, from = day([0, 12, -3, 5, 19, 9][k % 6]); return { id, per, until: from, payments: k % 3 === 1 ? [] : [{ at: created(20), amount: suggested.list.find(x => x.id === id)![per], per, from: day(-20) }] } }
   const door: Profile = { ...street[1], id: 'blue-door', seed: 8811, kind: 'shop', names: ['Blue Door', 'الباب الأزرق', 'הדלת הכחולה'], area: ['Mill Street', 'شارع الطاحونة', 'רחוב הטחנה'], about: ['', '', ''], price: 1, packages: 0, days: -1, busy: 0, stars: 0, queue: false, team: [who('Adnan', 'عدنان', 'עדנאן', ['', '', ''])] }
-  const directory: Directory = { secret: randomCode(48), adminPinHash: pinHash, adminPinVersion: 1, shops: [...[main, ...street].map(entry), { ...entry(door, 7), status: 'waiting', createdAt: created(1) }], log: [{ at: created(12), what: 'live', shop: 'late-chair' }, { at: created(26), what: 'live', shop: 'north-gate' }] }
+  const directory: Directory = { secret: randomCode(48), adminPinHash: pinHash, adminPinVersion: 1, shops: [...[main, ...street].map(entry), { ...entry(door, 7), status: 'waiting', createdAt: created(1), plan: { id: 'shop', per: 'month', until: '', payments: [] } }], plans: { ...suggested, set: true, how: 'Bank transfer, or ask us for a payment link.' }, log: [{ at: created(12), what: 'live', shop: 'late-chair' }, { at: created(26), what: 'live', shop: 'north-gate' }] }
   const shops = await Promise.all([main, ...street, door].map(async p => [p.id === 'main' ? 'db' : `s/${p.id}/db`, JSON.stringify(await sampleDatabase(now, midday, p, pinHash))] as [string, string]))
   return [['directory', JSON.stringify(directory)], ...shops]
 }
