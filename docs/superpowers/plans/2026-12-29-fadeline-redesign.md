@@ -28,5 +28,5 @@
 - [x] 5. `src/heads.tsx` (12 cuts, fade height, expressions), logo concepts, tokens, icons
 - [x] 6. Customer screens
 - [x] 7. Staff screens, waiting-room screen
-- [ ] 8. Flows, axe and overflow in three languages; outside review; fixes
-- [ ] 9. Brand guide, banners, deck, project skill, README, demo
+- [x] 8. Flows, axe and overflow in three languages; outside review; fixes
+- [x] 9. Brand guide, banners, deck, project skill, README, demo
