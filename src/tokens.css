@@ -2,18 +2,26 @@
    Screens use the second and third layer only. Same names as docs/brand-guidelines.md. */
 :root {
   /* 1. Raw */
-  --ink: #1a1c2e; --ink-2: #2d304a; --red: #d93a22; --red-dark: #b32d18; --yellow: #ffc531; --yellow-dark: #f2b513; --sky: #a9d3f5; --pink: #f4a7b0; --mint: #7fc8a9;
-  --white: #fff; --grey-1: #f3f4f7; --grey-2: #e8eaf0; --grey-3: #dcdfe6; --grey-6: #5d5f75;
+  --ink: #1a1c2e; --ink-2: #2d304a; --red: #d93a22; --red-dark: #9e2612; --yellow: #ffc531; --yellow-dark: #f2b513; --sky: #a9d3f5; --pink: #f4a7b0; --mint: #7fc8a9; --pole-blue: #5fa8e6;
+  --white: #fff; --wall: #c6dff3; --grey-3: #dcdfe6; --grey-6: #3b3d52;
+  /* Glass is white, or ink, that lets the colour behind it through. A test holds the text on it to 4.5:1 over every colour above. */
+  --glass: rgb(255 255 255 / .68); --glass-thick: rgb(255 255 255 / .78); --glass-dark: rgb(26 28 46 / .84); --glass-sky: rgb(186 221 249 / .8);
   --font: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
-  --r-1: 6px; --r-2: 10px; --r-3: 18px;
+  --r-1: 8px; --r-2: 14px; --r-3: 28px;
   --ease: cubic-bezier(.2, .7, .2, 1); --quick: .14s; --calm: .28s;
 
   /* 2. Meaning */
-  --bg: var(--white); --bg-soft: var(--grey-1); --bg-strong: var(--ink); --brand: var(--yellow); --shout: var(--red);
+  --bg: var(--white); --bg-soft: rgb(255 255 255 / .56); --bg-over: rgb(255 255 255 / .9); --bg-press: rgb(26 28 46 / .08); --bg-strong: var(--ink); --brand: var(--yellow); --shout: var(--red);
   --text: var(--ink); --text-soft: var(--grey-6); --text-on-dark: var(--white); --text-bad: var(--red-dark);
-  --line: var(--grey-3); --line-strong: #8c8fa6; --chosen: var(--ink); --on-chosen: var(--white); --focus: var(--ink); --warn-bg: #fff0c9; --warn-text: #6b4a00;
+  --line: rgb(26 28 46 / .13); --line-strong: #787b93; --chosen: var(--ink); --on-chosen: var(--white); --focus: var(--ink); --warn-bg: #fff0c9; --warn-text: #6b4a00;
+  --rim: inset 0 1.5px 0 rgb(255 255 255 / .95), inset 1.5px 0 0 rgb(255 255 255 / .55), inset -1px 0 0 rgb(255 255 255 / .4), inset 0 -1px 0 rgb(255 255 255 / .35), 0 0 0 1px rgb(26 28 46 / .06), 0 20px 44px -26px rgb(26 28 46 / .5);
+  --sheen: linear-gradient(128deg, rgb(255 255 255 / .5), transparent 34%);
 
   /* 3. Components */
-  --btn-bg: var(--ink); --btn-text: var(--white); --btn-hover: var(--ink-2); --control-h: 48px; --control-r: var(--r-2); --sheet-r: var(--r-3); --page: clamp(16px, 4vw, 48px);
+  --btn-bg: var(--ink); --btn-text: var(--white); --btn-hover: var(--ink-2); --control-h: 48px; --control-r: var(--r-2); --sheet-r: var(--r-3); --page: clamp(16px, 4vw, 48px); --gap: 12px;
   color-scheme: light; accent-color: var(--ink);
 }
+@media (max-width: 860px) { :root { --r-3: 24px; --gap: 8px } }
+/* No frost to be had, or none wanted: the sheets turn solid and nothing else changes. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --glass: rgb(255 255 255 / .95); --glass-thick: rgb(255 255 255 / .97); --glass-dark: rgb(26 28 46 / .97) } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { :root { --glass: #fff; --glass-thick: #fff; --glass-dark: #1a1c2e; --bg-soft: #f3f4f7; --sheen: none } }

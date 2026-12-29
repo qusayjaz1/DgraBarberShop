@@ -12,7 +12,7 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 | Primary Font | Rubik |
 | Voice | Plain, quick, warm |
 
-**The idea.** Every barbershop has a numbered haircut poster. You point, the barber nods. Fadeline is that poster, and it takes the booking.
+**The idea.** Every barbershop has a numbered haircut poster. You point, the barber nods. Fadeline is that poster behind glass: the haircuts are panes in the barber's mirror, and a barber pole stands behind everything.
 
 ## 1. Colour
 
@@ -27,7 +27,7 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 
 | Name | Hex | Use |
 | --- | --- | --- |
-| Wax yellow | #ffc531 | The brand colour: staff side bar, sign-in, icon, poster |
+| Wax yellow | #ffc531 | The brand colour: the mark on ink, booking code, the chosen tab on phones |
 | Towel sky | #a9d3f5 | Tiles, the queue, booked chairs |
 | Balm pink | #f4a7b0 | Tiles, gift cards |
 | Mint | #7fc8a9 | Tiles, finished chairs |
@@ -36,31 +36,47 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 
 | Name | Hex | Use |
 | --- | --- | --- |
-| Pole red | #d93a22 | One loud block per page, and the "now" line |
-| Pole red dark | #b32d18 | Errors and buttons that cannot be undone |
+| Pole red | #d93a22 | The pole, the "now" line, and "your turn" |
+| Pole blue | #5fa8e6 | The pole only |
+| Pole red dark | #9e2612 | Errors and buttons that cannot be undone |
 
 ### Neutrals
 
 | Name | Hex | Use |
 | --- | --- | --- |
-| White | #ffffff | Pages, lists, tables |
-| Grey 1 | #f3f4f7 | Panels and forms |
-| Grey 3 | #dcdfe6 | Lines |
-| Grey 6 | #5d5f75 | Second-rank text |
+| White | #ffffff | The glass, fields |
+| Wall | #c6dff3 | The plain wall behind the pole |
+| Grey 3 | #dcdfe6 | Quiet text on ink |
+| Grey 6 | #3b3d52 | Second-rank text |
 
-Colour lives in tiles that touch. Lists, forms and tables stay white and grey, so people can read numbers for hours.
+### Glass
+
+| Token | What it is | Use |
+| --- | --- | --- |
+| `--glass` | White, 68% | Customer pages, the staff side bar, sign-in |
+| `--glass-thick` | White, 78% | Staff pages, sheets, bars, the TV: anywhere with numbers or a lot of text |
+| `--glass-sky` | Sky, 80% | The queue |
+| `--glass-dark` | Ink, 84% | Find us, the footer, messages |
+
+- Glass needs something true behind it. That is the pole: red, white and blue stripes on a plain wall. No colour blobs, no glow.
+- One sheet blurs. What sits on it is a lighter or tinted fill, never a second blur.
+- Every sheet has a lit top edge (`--rim`) and one soft highlight from the top corner (`--sheen`).
+- Where the browser cannot blur, or the person asks for less transparency or more contrast, the sheets turn solid.
 
 ### Contrast, measured
 
-| Text on background | Ratio | Fine for |
-| --- | --- | --- |
-| Ink on white | 16.8 | Everything |
-| Ink on yellow, sky | 10.6 | Everything |
-| Ink on pink, mint | 8.6 or more | Everything |
-| White on pole red dark | 6.3 | Everything |
-| Grey 6 on white, on grey 1 | 6.2, 5.7 | Everything |
-| White on pole red | 4.6 | Everything; keep it 16px or larger |
+The lowest figure with any brand colour behind the glass, held by `tests/brand.test.ts`.
 
+| Text | On | Lowest | With |
+| --- | --- | --- | --- |
+| Ink | light glass | 10.4 | red behind |
+| Ink | sky glass | 9.1 | red behind |
+| Grey 6 | light glass | 6.6 | red behind |
+| Pole red dark | light glass | 4.8 | red behind |
+| White | dark glass | 10.2 | white behind |
+| Wax yellow | dark glass | 6.4 | white behind |
+| Ink | yellow, sky, pink, mint | 8.6 | |
+| White | pole red | 4.6 | keep it 16px or larger |
 Do not put white text on yellow, sky, pink or mint.
 
 ## 2. Type
@@ -87,12 +103,12 @@ The name loses weight letter by letter, from black to light: a fade. The mark is
 | --- | --- |
 | `assets/logo/fadeline-word.svg` | Headers, posters |
 | `assets/logo/fadeline-mark.svg` | Square and small spaces |
-| `public/icon.svg` | App icon: ink mark on yellow |
+| `public/icon.svg` | App icon: ink mark on the frosted pole. `assets/logo/make-icon.mjs` draws it and its sizes |
 
 - Clear space: the height of the mark's beard on every side.
 - Smallest: word 80px wide, mark 16px high.
-- Ink on white, yellow, sky, pink or mint. White on ink or red. Nothing else.
-- Do not stretch, outline, tilt or shade it, or set the word in one weight.
+- Ink on light glass, white, yellow, sky, pink or mint. White on dark glass, ink or red. Nothing else.
+- The logo stays flat and solid, also on glass. Do not stretch, outline, tilt, shade or frost it, or set the word in one weight.
 - In Arabic and Hebrew the name is written فيدلاين and פיידליין in Rubik 800, without the fade: joined letters should not change weight.
 
 ## 4. Voice
@@ -117,7 +133,7 @@ Pages mirror from right to left; phone numbers, codes and clocks do not. Message
 
 ## 5. Pictures
 
-- **Heads** (`src/heads.ts`): flat shapes on a square tile, front view, no outline and no gradient except the fade itself. Eyes shut at rest, open when someone points, a smile when chosen.
+- **Heads** (`src/heads.ts`): flat shapes on a pane of colour, front view, no outline and no gradient except the fade itself; the glass lies over them. Eyes shut at rest, open when someone points, a smile when chosen.
 - **Photos**: real cuts from this shop, front light, plain wall. Ask the client first.
 - **Icons**: Lucide, one stroke width, always beside a word unless the meaning is universal.
 
@@ -125,15 +141,16 @@ Pages mirror from right to left; phone numbers, codes and clocks do not. Message
 
 | Thing | Rule |
 | --- | --- |
-| Tiles, bars, calendar items | Square corners, edges touch |
-| Buttons, inputs | 10px corners, 48px high |
-| Sheets | 18px corners |
-| Page load | The hair drops on, once |
+| Sheets of glass | 28px corners (24px on phones), 12px apart (8px on phones) |
+| Haircut panes, pictures | 18 to 20px corners, one hard highlight across the pane |
+| Buttons, inputs | 14px corners, 48px high, solid when chosen |
+| Page load | The steam clears from the mirror, once |
+| Scrolling, or a booking step | The pole turns a little |
 | Feedback | 0.14s for a press, 0.28s for something opening |
 
 Nothing loops. With "reduce motion" on, nothing moves.
 
 ## 7. Posts and posters
 
-Ready-made pictures are in `assets/banners/launch/`; `node assets/banners/launch/make.mjs` draws them again. One headline, one button, and the wall.
+Ready-made pictures are in `assets/banners/launch/`; `node assets/banners/launch/make.mjs` draws them again. One headline, one button, the pole and a few panes.
 Keep words out of the top and bottom 250px of a story, where the phone draws its own controls.

@@ -23,11 +23,11 @@ export function Home() {
           <p>{when}{c.queue.open && <><br />{t('nWaiting', { n: c.queue.waiting })}</>}{!open && c.queue.open === false && today.closed && <><br />{t('heroClosed')}</>}</p>
           <div className="row"><Button onClick={() => go('book')}>{t('bookAny')}</Button>{c.queue.open && <Button kind="light" onClick={() => go('queue')}>{t('joinQueue')}</Button>}</div>
         </div>
-        {c.styles.slice(0, 12).map((x, k) => { const price = c.services.find(v => v.id === x.serviceId)?.price ?? 0; return (
+        <div className="panes">{c.styles.slice(0, 12).map((x, k) => { const price = c.services.find(v => v.id === x.serviceId)?.price ?? 0; return (
           <button key={x.id} type="button" className="tile" style={{ background: tileOf(x.art), '--k': k } as React.CSSProperties} onClick={() => go('book', { styleId: x.id })}>
             <b className="tile-no num">{k + 1}</b><CutPic cut={x} /><span className="tile-name"><span>{i.of(x)}</span><span className="num">{i.money(price, s.currency)}</span></span>
           </button>
-        ) })}
+        ) })}</div>
       </section>
 
       <section className="band"><div className="wrap split">
@@ -50,7 +50,7 @@ export function Home() {
         ) })}</ul>
       </div></section>
 
-      {c.products.length > 0 && <section className="band soft"><div className="wrap">
+      {c.products.length > 0 && <section className="band"><div className="wrap">
         <h2>{t('shelf')}</h2><p className="muted">{t('shelfHint')}</p>
         <ul className="shelf">{c.products.map((p, k) => <li key={p.id} className={p.inStock ? '' : 'out'}><div className="shelf-pic"><ProductPic photo={p.photo} n={k} /></div><h3>{i.of(p)}</h3><p className="num">{p.inStock ? i.money(p.price, s.currency) : t('soldOut')}</p></li>)}</ul>
       </div></section>}

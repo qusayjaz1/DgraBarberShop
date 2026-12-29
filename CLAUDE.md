@@ -6,7 +6,7 @@ Barber shop app: customer booking, walk-in queue, and the staff desk. `README.md
 - **Texts:** English, Arabic and Hebrew together. English and Arabic go in `src/lib/words.ts`, Hebrew in `src/lib/he.ts`, wording that follows a number in `src/lib/counts.ts`. A test fails when one is missing. English is the default.
 - **Names the owner types** (services, cuts, products, shop) have three fields: `name`, `nameAr`, `nameHe`. Show them with `say()` from `shared/lang.ts`, which falls back to English.
 - **Right to left:** use `inline-start` and `inline-end`, never left and right. Wrap people's names in `<bdi>`. Phone numbers and codes stay `dir="ltr"`. Only arrows flip (`.flip`).
-- **Look:** `docs/brand-guidelines.md`. Colours come from `src/tokens.css`; screens use its second and third layer.
+- **Look:** `docs/brand-guidelines.md`. Colours come from `src/tokens.css`; screens use its second and third layer. Only a whole sheet of glass blurs; what sits on it is a plain fill. Never fade a parent of a glass sheet (`opacity`, `filter`): the frost inside it stops working.
 - **Money:** whole numbers in the shop's currency. A gift card is income on the day it is sold, not when it is used.
 - **Saved data:** a new field needs a default in `upgrade()` in `server/db.ts`, so an existing shop opens unchanged.
 - **Private things:** a barber sees only their own clients and never what a client spent. Anything customers receive goes through the public view functions in `server/api.ts`.

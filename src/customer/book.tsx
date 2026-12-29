@@ -42,6 +42,9 @@ export function Book() {
   const first = useRef(true)
   useEffect(() => { if (first.current) { first.current = false; return } top.current?.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: 'smooth' }) }, [step, done])
 
+  // Each step turns the pole behind the glass a little further.
+  useEffect(() => { document.documentElement.style.setProperty('--turn', String(done ? 5 : step)); return () => { document.documentElement.style.removeProperty('--turn') } }, [step, done])
+
   const submit = () => {
     setTried(true)
     if (!name.trim() || phone.replace(/\D/g, '').length < 9) return
