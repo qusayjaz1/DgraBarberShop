@@ -4,12 +4,12 @@ import { createPlatform } from '../server/platform.ts'
 import { vercelStore, type Blobs } from '../server/vercel-store.ts'
 import { NOW, TOMORROW } from './helpers.ts'
 
-/** Behaves like the real service: checks the tag and writes in one step, and says no the way it does. */
+/** Behaves like the real service: checks the tag and writes in one step, says no the way it does, and marks the tag of a file it compressed on the way (seen on the real one). */
 function service() {
   const files = new Map<string, { body: string; etag: string }>(), line = { loseNextAnswer: false }
   let n = 0
   const blobs = {
-    async get(path: string) { const f = files.get(path); return f ? { statusCode: 200, stream: new Response(f.body).body, blob: { etag: f.etag } } : null },
+    async get(path: string) { const f = files.get(path); return f ? { statusCode: 200, stream: new Response(f.body).body, blob: { etag: f.body.length > 1000 ? 'W/' + f.etag : f.etag } } : null },
     async put(path: string, body: string, o: { ifMatch?: string; allowOverwrite?: boolean }) {
       for (;;) {
         const f = files.get(path)
@@ -50,6 +50,11 @@ describe('data on Vercel', () => {
     x.line.loseNextAnswer = true
     expect(await s.set('rate/a', { n: 2 }, read.etag)).toBe(true)
     expect(await s.set('rate/a', { n: 2 }, read.etag)).toBe(false)
+  })
+  test('a file that has grown can still be saved', async () => {
+    const s = vercelStore('live', service().blobs)
+    await s.set('db', 'long '.repeat(500), null)
+    expect(await s.set('db', 'longer '.repeat(500), (await s.get('db'))!.etag)).toBe(true)
   })
   test('a test site never sees the real shop, and long lists come back whole', async () => {
     const x = service(), live = vercelStore('live', x.blobs), trial = vercelStore('preview', x.blobs)

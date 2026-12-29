@@ -9,8 +9,9 @@ type Kept = { by: string; value: unknown }
 export function vercelStore(folder: string, blobs: Blobs = { get, put, del, list }): Store {
   const at = folder + '/'
   const read = async (key: string) => {
+    // A larger file arrives compressed and its tag starts with W/, which a write would not accept.
     const r = await blobs.get(at + key, { access: 'private', useCache: false })
-    return r?.statusCode === 200 ? { kept: await new Response(r.stream).json() as Kept, etag: r.blob.etag } : null
+    return r?.statusCode === 200 ? { kept: await new Response(r.stream).json() as Kept, etag: r.blob.etag.replace(/^W\//, '') } : null
   }
   return {
     async get<T>(key: string) { const r = await read(key); return r ? { value: r.kept.value as T, etag: r.etag } : null },
