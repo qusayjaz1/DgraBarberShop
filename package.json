@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/rubik": "^6.0.0",
-    "@netlify/blobs": "^11.1.15",
+    "@vercel/blob": "^3.0.1",
     "lucide-react": "^1.96.0",
     "motion": "^15.0.3",
     "qrcode-generator": "^2.0.4",
@@ -20,7 +20,6 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@netlify/functions": "^7.1.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

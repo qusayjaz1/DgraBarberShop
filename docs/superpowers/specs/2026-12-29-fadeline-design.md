@@ -20,7 +20,7 @@ messages (one or everyone booked that day), services, team, hours, closures, rev
 
 ## Approaches considered
 1. Patch the old page. Cheapest, but the data race and the shared PIN are structural.
-2. **Vite + React + TypeScript on the existing Netlify + Netlify Blobs (chosen).** Same host, same deploy, no
+2. **Vite + React + TypeScript on the existing Netlify + Netlify Blobs (chosen; moved to Vercel and Vercel Blob before launch).** Same host, same deploy, no
    new account, no database to run.
 3. Supabase. Better past roughly 50k bookings or several branches. Not worth a second service for one shop now.
 

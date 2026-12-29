@@ -52,15 +52,20 @@ npm run build        # production, in dist/
 npm run build:demo   # one HTML file that runs entirely in the browser, in dist-demo/
 ```
 
-## Put it online (Netlify)
+## Put it online (Vercel)
 
-Connect the repository. `netlify.toml` has the build settings, and data is stored in Netlify Blobs, so there is no database to set up. Bookings, services and settings from the earlier version of this app are imported on the first visit.
+`vercel.json` has the build settings: the API runs in Frankfurt, and a reminder job runs every 10 minutes (that needs the Pro plan). Data is kept as private files in a Vercel Blob store connected to the project, so there is no database to set up. The real site and the test sites that Vercel makes for other branches use separate folders in it, so a trial never touches real bookings.
 
-**Open `/staff` right after the first deploy and set the owner PIN.** Then open `/admin` and set the admin PIN: it needs the owner of the first shop signed in on that browser, or the setup code. Until then, whoever opens `/staff` first sets the owner PIN. The site takes no bookings before that, because a new shop starts with example barbers: change the team, prices, hours, phone and address under Shop before you share the link. To close that gap, add a `SETUP_CODE` environment variable before deploying; the page then asks for it.
+1. Create the project from the repository, and connect a **private** Blob store in the same region.
+2. Add `SETUP_CODE` and `CRON_SECRET` in the project's settings, then deploy again. Until `SETUP_CODE` is there, nobody can set the owner PIN.
+3. Open `/staff`, type the setup code and set the owner PIN. Then open `/admin` and set the admin PIN.
+
+The site takes no bookings before the owner PIN is set, because a new shop starts with example barbers. Change the team, prices, hours, phone and address under Shop before you share the link.
 
 | Variable | Needed | What for |
 | --- | --- | --- |
-| `SETUP_CODE` | Recommended | Asked when the first owner PIN and the admin PIN are created |
+| `SETUP_CODE` | Yes | Asked when the first owner PIN and the admin PIN are created |
+| `CRON_SECRET` | Yes | Lets Vercel, and nobody else, start the reminder job |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | No | Sends confirmations and reminders as text messages, and answers calls with a booking link |
 
 Without Twilio nothing is sent automatically. Each message is prepared with a WhatsApp button instead.
@@ -75,7 +80,7 @@ For the phone line, point the Twilio number's voice webhook at `https://YOUR-SIT
 
 - `shared/` the rules: types, time, free slots, queue, reports
 - `server/` `platform.ts` holds the list of shops and the admin, and hands each request to one shop's own API in `api.ts`. Every shop has its own saved file and its own signing secret
-- `netlify/functions/` the API on Netlify and a reminder job every 10 minutes
+- `api/` the entry points on Vercel: the API and the reminder job; `server/vercel-store.ts` saves the data there
 - `src/` the React app: `platform/` (all shops, admin), `customer/`, `staff/`, `demo/`; texts in `src/lib/`, haircut pictures in `src/pictures/` (drawn by `assets/drawings/`), colours in `src/tokens.css`
 - `tests/` run against the same API with an in-memory store
 - `docs/brand-guidelines.md` the look and voice; `assets/` the logo and ready-made pictures for Instagram and Facebook

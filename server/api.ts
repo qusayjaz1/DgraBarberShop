@@ -119,7 +119,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   })
 
   const limit = async (req: Request, bucket: string, max: number, windowMs: number) => {
-    const ip = req.headers.get('x-nf-client-connection-ip') ?? 'local'
+    const ip = req.headers.get('x-real-ip') ?? 'local'
     check((await allowAttempt(store, `${bucket}-${clock().toISOString().slice(0, 10)}`, ip, max, windowMs, clock())).ok, 429, 'slowDown')
   }
 
@@ -450,7 +450,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       }) })
     }
     if (path === 'auth/login') {
-      const who = str(body.who, 20), pin = str(body.pin, 20), ip = req.headers.get('x-nf-client-connection-ip') ?? 'local'
+      const who = str(body.who, 20), pin = str(body.pin, 20), ip = req.headers.get('x-real-ip') ?? 'local'
       check(who === 'owner' || (await loadDatabase(store)).db.barbers.some(b => b.id === who), 401, 'wrongPin')
       const mine = await allowAttempt(store, 'login', `${who}|${ip}`, 5, 900e3, clock())
       check(mine.ok, 429, 'locked') // before the shared count, so one device cannot use it up for everyone

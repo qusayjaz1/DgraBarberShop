@@ -1,7 +1,7 @@
 node_modules
 dist
 dist-demo
-.netlify
+.vercel
 .data
 *.local
 .DS_Store

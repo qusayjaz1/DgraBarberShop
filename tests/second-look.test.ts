@@ -78,7 +78,7 @@ test('a deposit for a wedding two years off is still in this month\'s report aft
 describe('many shops', () => {
   const start = (store = new MemoryStore()) => {
     const sent: string[] = [], app = createPlatform({ store, sms: { on: true, send: async to => { sent.push(to); return true } }, now: () => NOW })
-    const call = async (method: string, path: string, body?: unknown, token = '', ip = '1.1.1.1') => { const r = await app.fetch(new Request('https://fade.test/api/' + path, { method, headers: { 'x-nf-client-connection-ip': ip, ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })); return { status: r.status, body: await r.json() as any } }
+    const call = async (method: string, path: string, body?: unknown, token = '', ip = '1.1.1.1') => { const r = await app.fetch(new Request('https://fade.test/api/' + path, { method, headers: { 'x-real-ip': ip, ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })); return { status: r.status, body: await r.json() as any } }
     const join = (name: string, over: object = {}, ip?: string) => call('POST', 'platform/join', { name, kind: 'shop', owner: 'Rami', phone: '0591112222', pin: '555123', barber: 'Rami', lang: 'en', ...over }, '', ip)
     return { store, sent, call, join }
   }

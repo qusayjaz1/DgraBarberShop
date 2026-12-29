@@ -58,7 +58,7 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     })
   }
   const limit = async (req: Request, bucket: string, max: number, windowMs: number) => {
-    const ip = req.headers.get('x-nf-client-connection-ip') ?? 'local'
+    const ip = req.headers.get('x-real-ip') ?? 'local'
     check((await allowAttempt(store, bucket, ip, max, windowMs, clock())).ok, 429, 'slowDown')
   }
 
@@ -166,7 +166,7 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
       return json({ token: await change(dir => { check(!dir.adminPinHash, 403, 'alreadySetUp'); dir.adminPinHash = hash; dir.adminPinVersion++; return adminToken(dir) }) })
     }
     if (route === 'POST admin/login') {
-      const ip = req.headers.get('x-nf-client-connection-ip') ?? 'local', mine = await allowAttempt(store, 'admin', ip, 5, 900e3, clock())
+      const ip = req.headers.get('x-real-ip') ?? 'local', mine = await allowAttempt(store, 'admin', ip, 5, 900e3, clock())
       check(mine.ok, 429, 'locked'); check((await allowAttempt(store, 'admin-all', 'admin', 30, 900e3, clock())).ok, 429, 'locked')
       const { dir } = await directory()
       check(await pinMatches(pin, dir.adminPinHash), 401, 'wrongPin')

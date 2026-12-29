@@ -16,7 +16,7 @@ export function setup(opts: { smsOn?: boolean; now?: Date; setupCode?: string } 
   const api = createApi({ store, sms, now: () => now, setupCode: opts.setupCode })
   const call = async (method: string, path: string, body?: unknown, token = '', ip = '1.1.1.1') => {
     const res = await api.fetch(new Request('https://shop.test/api/' + path, {
-      method, headers: { 'content-type': 'application/json', 'x-nf-client-connection-ip': ip, ...(token ? { authorization: 'Bearer ' + token } : {}) },
+      method, headers: { 'content-type': 'application/json', 'x-real-ip': ip, ...(token ? { authorization: 'Bearer ' + token } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }))
     const type = res.headers.get('content-type') ?? ''

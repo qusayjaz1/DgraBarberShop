@@ -8,7 +8,7 @@ function platform(opts: { setupCode?: string; smsOn?: boolean; store?: MemorySto
   let now = NOW
   const app = createPlatform({ store, sms: { on: !!opts.smsOn, send: async (to, text) => { sent.push({ to, text }); return true } }, now: () => now, setupCode: opts.setupCode })
   const call = async (method: string, path: string, body?: unknown, token = '', ip = '1.1.1.1') => {
-    const res = await app.fetch(new Request('https://fade.test/api/' + path, { method, headers: { 'x-nf-client-connection-ip': ip, ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }))
+    const res = await app.fetch(new Request('https://fade.test/api/' + path, { method, headers: { 'x-real-ip': ip, ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }))
     const type = res.headers.get('content-type') ?? ''
     return { status: res.status, body: type.includes('json') ? await res.json() as any : null }
   }
