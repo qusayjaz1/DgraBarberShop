@@ -18,7 +18,7 @@
   --sheen: linear-gradient(128deg, rgb(255 255 255 / .5), transparent 34%);
 
   /* 3. Components */
-  --air: linear-gradient(180deg, var(--sky-high), var(--sky-mid) 52%, var(--sky-low));
+  --cape: #0b0d18; --air: linear-gradient(180deg, var(--sky-high), var(--sky-mid) 52%, var(--sky-low));
   --btn-bg: var(--ink); --btn-text: var(--white); --btn-hover: var(--ink-2); --control-h: 48px; --control-r: var(--r-2); --sheet-r: var(--r-3); --page: clamp(16px, 4vw, 48px); --gap: 12px;
   color-scheme: light; accent-color: var(--ink);
 }

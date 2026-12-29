@@ -154,7 +154,7 @@ Pages mirror from right to left; phone numbers, codes and clocks do not. Message
 | Scrolling, or a booking step | The pole turns a little |
 | Feedback | 0.14s for a press, 0.28s for something opening |
 | A page opening | Its sheets rise one after the other, 0.6s, with a small spring |
-| Opening the site, once per visit, customers only | The barber pole pops up, spins like a drill and bores in; its red, white and blue swirl over the page; the face pops out of the middle, and the middle opens onto the site. Under four seconds, and a tap or a key skips it. No spot on the screen may change between light and dark more than three times a second, because faster flicker can hurt people with photosensitive epilepsy |
+| Opening the site, once per visit, customers only | The page is under a barber's cape of night-blue satin (`#0b0d18` in the folds). The lamp comes on, the face from the logo gleams in gold thread, and the cape is whipped off with its red lining and striped hem flying. It is pulled the way the page reads: to the right in English, to the left in Arabic and Hebrew. Under three seconds, and a tap or a key skips it. No spot on the screen may change between light and dark more than three times a second, because faster flicker can hurt people with photosensitive epilepsy |
 
 The clouds drift and the things behind them sway. Nothing else keeps moving. Customers can stop both with the button at the foot of every page, and they stand still on the desks, which stay open all day. With "reduce motion" on, there is no opening and nothing moves.
 

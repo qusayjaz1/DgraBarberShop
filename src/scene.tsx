@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { readRoute, usePage } from './lib/router.ts'
 import { useI18n } from './lib/i18n.tsx'
 import { HEAD } from './logo.tsx'
-import { ARRIVE, draw, LONG } from './drill.ts'
+import { ARRIVE, cape, LONG, PULL } from './cape.ts'
 import big from './sky/cloud-1.webp'
 import long from './sky/cloud-2.webp'
 import small from './sky/cloud-3.webp'
@@ -31,31 +31,31 @@ export function SkyButton() {
   return <button type="button" className="sky-btn" onClick={() => setStill(!still)}>{t(still ? 'cloudsOn' : 'cloudsOff')}</button>
 }
 
-/** Once per visit, for customers only: the pole drills its colours over the page, and the page opens out of the middle. A tap or a key skips it. */
+/** Once per visit, for customers only: the page is under a barber's cape, and the cape is whipped off. A tap or a key skips it. */
 const wanted = () => { const { page } = readRoute(__DEMO__ ? location.hash.slice(1) : location.pathname); return !page.startsWith('staff') && page !== 'admin' && !matchMedia('(prefers-reduced-motion: reduce)').matches && !kept(() => sessionStorage.getItem('opened')) }
 export function Opening() {
-  const [on, setOn] = useState(wanted), canvas = useRef<HTMLCanvasElement>(null), back = useRef<HTMLDivElement>(null)
+  const { lang } = useI18n(), [on, setOn] = useState(wanted), canvas = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
-    const el = canvas.current, c = el?.getContext('2d')
-    if (!on || !el || !c) return
-    const root = document.documentElement, done = () => setOn(false), head = new Path2D(HEAD)
-    root.classList.add('opening', 'drilling'); kept(() => { sessionStorage.setItem('opened', '1'); return null })
+    const el = canvas.current
+    if (!on || !el) return
+    const root = document.documentElement, done = () => setOn(false)
+    // Sharp on a phone, but never more dots than a slow graphics chip can fill.
+    const sharp = Math.min(2, devicePixelRatio || 1, Math.sqrt(3.2e6 / (innerWidth * innerHeight))); el.width = Math.round(innerWidth * sharp); el.height = Math.round(innerHeight * sharp)
+    const cloth = cape(el, new Path2D(HEAD), lang === 'en' ? 1 : -1)
+    if (!cloth) return done()
+    root.classList.add('opening', 'covered'); kept(() => { sessionStorage.setItem('opened', '1'); return null })
     let t = 0, last = 0, frame = 0
     const next = (now: number) => {
       // A slow moment while the app loads holds the picture instead of skipping part of it.
-      t += last ? Math.min(.05, (now - last) / 1000) : 0; last = now
-      const sharp = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight
-      if (el.width !== Math.round(W * sharp) || el.height !== Math.round(H * sharp)) { el.width = Math.round(W * sharp); el.height = Math.round(H * sharp) }
-      c.setTransform(sharp, 0, 0, sharp, 0, 0); draw(c, W, H, t, head)
-      if (t > 2.4 && back.current) back.current.hidden = true
-      if (t > 2.7) root.classList.remove('drilling') // the sky wakes up just before the middle opens onto it
+      t += last ? Math.min(.05, (now - last) / 1000) : 0; last = now; cloth.draw(t)
+      if (el.parentElement) el.parentElement.style.background = 'none' // plain cloth colour until the first picture is there
+      if (t > PULL) root.classList.remove('covered') // the sky wakes up just before it can be seen
       if (t >= ARRIVE) root.classList.remove('opening')
       if (t >= LONG) done(); else frame = requestAnimationFrame(next)
     }
-    frame = requestAnimationFrame(next); addEventListener('keydown', done)
-    const late = setTimeout(done, 9000)
-    return () => { cancelAnimationFrame(frame); clearTimeout(late); root.classList.remove('opening', 'drilling'); removeEventListener('keydown', done) }
-  }, [on])
-  if (!on) return null
-  return <div className="open-sky" aria-hidden="true" onPointerDown={() => setOn(false)}><div className="open-back" ref={back}><img src={big} alt="" /><img src={long} alt="" /></div><canvas ref={canvas} /></div>
+    frame = requestAnimationFrame(next); addEventListener('keydown', done); addEventListener('resize', done)
+    const late = setTimeout(done, 8000)
+    return () => { cancelAnimationFrame(frame); clearTimeout(late); cloth.end(); root.classList.remove('opening', 'covered'); removeEventListener('keydown', done); removeEventListener('resize', done) }
+  }, [on]) // the language it opens in decides the side; it is over before anyone could change it
+  return on ? <div className="open-cape" aria-hidden="true" onPointerDown={() => setOn(false)}><canvas ref={canvas} /></div> : null
 }
