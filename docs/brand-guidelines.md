@@ -12,7 +12,7 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 | Primary Font | Rubik |
 | Voice | Plain, quick, warm |
 
-**The idea.** Every barbershop has a numbered haircut poster. You point, the barber nods. Fadeline is that poster behind glass: the haircuts are panes in the barber's mirror, and a barber pole stands behind everything.
+**The idea.** Every barbershop has a numbered haircut poster. You point, the barber nods. Fadeline is that poster behind glass: the haircuts are panes in the barber's mirror, and a barber pole stands behind everything, up in the clouds.
 
 ## 1. Colour
 
@@ -45,7 +45,8 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 | Name | Hex | Use |
 | --- | --- | --- |
 | White | #ffffff | The glass, fields |
-| Wall | #c6dff3 | The plain wall behind the pole |
+| Wall | #c6dff3 | The first colour of the page while it loads, and pictures |
+| Sky high, mid, low | #6cb4ec, #a5d2f4, #dcedfa | The sky behind everything, darkest at the top so the white clouds show |
 | Grey 3 | #dcdfe6 | Quiet text on ink |
 | Grey 6 | #3b3d52 | Second-rank text |
 
@@ -58,7 +59,9 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 | `--glass-sky` | Sky, 80% | The queue |
 | `--glass-dark` | Ink, 84% | Find us, the footer, messages |
 
-- Glass needs something true behind it. That is the pole: red, white and blue stripes on a plain wall. No colour blobs, no glow.
+- Glass needs something true behind it. That is a blue sky with the pole in it, a little out of focus, and clear white clouds passing in front of the pole. No colour blobs, no glow.
+- The clouds are three drawings in `src/sky/`, made by `assets/clouds.py`. Keep them crisp: the glass does the blurring.
+- Only a large headline (48px or more, in ink) may stand straight on the sky. Everything smaller goes on glass.
 - One sheet blurs. What sits on it is a lighter or tinted fill, never a second blur.
 - Every sheet has a lit top edge (`--rim`) and one soft highlight from the top corner (`--sheen`).
 - Where the browser cannot blur, or the person asks for less transparency or more contrast, the sheets turn solid.
@@ -149,8 +152,9 @@ Pages mirror from right to left; phone numbers, codes and clocks do not. Message
 | Page load | The steam clears from the mirror, once |
 | Scrolling, or a booking step | The pole turns a little |
 | Feedback | 0.14s for a press, 0.28s for something opening |
+| Opening the site, once per visit, customers only | Out of the clouds, past the pole and the name, through a cloud and into the shop, in three seconds. A tap or a key skips it |
 
-Nothing loops. With "reduce motion" on, nothing moves.
+The clouds are the only thing that keeps moving, slowly and one way. Customers can stop them with the button at the foot of every page, and they stand still on the desks, which stay open all day. With "reduce motion" on, there is no opening and nothing moves.
 
 ## 7. Posts and posters
 

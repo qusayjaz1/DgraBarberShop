@@ -15,7 +15,7 @@ import { Grooms } from './platform/grooms.tsx'
 import { Join } from './platform/join.tsx'
 import { Shops } from './platform/shops.tsx'
 import { Visits } from './platform/visits.tsx'
-import { Scene } from './scene.tsx'
+import { Opening, Scene, SkyButton } from './scene.tsx'
 import { Button, ease, LangPicker, Link } from './ui.tsx'
 
 const Staff = lazy(() => import('./staff/staff.tsx'))
@@ -26,7 +26,7 @@ const Wait = () => <div className="splash"><Mark size={72} /></div>
 export function App() {
   const { shop, page } = useRoute(), { t } = useI18n()
   return (
-    <><Scene />{DemoBar && <Suspense><DemoBar /></Suspense>}
+    <><Scene /><Opening />{DemoBar && <Suspense><DemoBar /></Suspense>}
       {isOpenPage(page) ? <Open /> : <ShopProvider key={shopKey(shop)} fallback={(error, retry) => !error ? <Wait /> : <div className="splash"><Mark size={72} />{error.message === 'noShop' ? <><p>{t('e_noShop')}</p><Button onClick={() => go('shops')}>{t('allShops')}</Button></> : <><p>{t('e_network')}</p><Button onClick={retry}>{t('tryAgain')}</Button></>}</div>}>
         {page.startsWith('staff') ? <Suspense fallback={<Wait />}><Staff /></Suspense> : <Customer />}
       </ShopProvider>}</>
@@ -62,7 +62,7 @@ function Customer() {
         {!c.live && page !== 'my' && <p className="closed-note" role="status">{t('notLiveNote')}</p>}
         {page === 'book' && c.live ? <Book /> : page === 'my' ? <My /> : page === 'queue' ? <Queue /> : page === 'weddings' && c.packages.length > 0 ? <Weddings /> : page === 'with' && barber ? <With key={id} b={barber} /> : <Home />}
       </Main>
-      <footer className="foot"><span className="foot-name"><Mark size={30} />{shop}</span><Link to="staff">{t('staff')}</Link></footer>
+      <footer className="foot"><span className="foot-name"><Mark size={30} />{shop}</span><span className="row"><SkyButton /><Link to="staff">{t('staff')}</Link></span></footer>
     </div>
   )
 }
@@ -76,7 +76,7 @@ function Open() {
     <div className={`site on-${page}`}>
       <header className="top"><Link to="shops" className="logo"><Wordmark name="Fadeline" /></Link><nav>{link('grooms', 'weddings')}{link('visits', 'myBookings')}<LangPicker /></nav></header>
       <Main k={page}>{page === 'grooms' ? <Grooms /> : page === 'visits' ? <Visits /> : page === 'join' ? <Join /> : <Shops />}</Main>
-      <footer className="foot"><span className="foot-name"><Mark size={30} />Fadeline</span><span className="row"><Link to="join">{t('joinLink')}</Link><Link to="admin">{t('admin')}</Link></span></footer>
+      <footer className="foot"><span className="foot-name"><Mark size={30} />Fadeline</span><span className="row"><SkyButton /><Link to="join">{t('joinLink')}</Link><Link to="admin">{t('admin')}</Link></span></footer>
     </div>
   )
 }

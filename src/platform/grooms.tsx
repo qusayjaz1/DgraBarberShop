@@ -14,8 +14,8 @@ export function Grooms() {
   const list = useMemo(() => (data ?? []).filter(x => !place || x.packages.some(p => p.place === place || p.place === 'both')).sort((a, b) => Number(!free(a)) - Number(!free(b)) || a.shop.weddingFrom - b.shop.weddingFrom), [data, place])
   return (
     <>
-      <section className="finder groom"><div className="stack"><h1>{t('groomsTitle')}</h1><p className="lead">{t('groomsLead')}</p></div>
-        <div className="finder-by"><Field label={t('weddingDate')} type="date" min={data?.[0]?.shop.today} value={date} onChange={e => setDate(e.target.value)} hint={t('groomDateHint')} /><Select label={t('where')} value={place} onChange={setPlace} options={[{ value: '', label: t('shopOrHome') }, { value: 'shop', label: t('atShop') }, { value: 'away', label: t('atHome') }]} /></div></section>
+      <section className="finder groom"><h1>{t('groomsTitle')}</h1>
+        <div className="finder-in"><p className="lead">{t('groomsLead')}</p><div className="finder-by"><Field label={t('weddingDate')} type="date" min={data?.[0]?.shop.today} value={date} onChange={e => setDate(e.target.value)} hint={t('groomDateHint')} /><Select label={t('where')} value={place} onChange={setPlace} options={[{ value: '', label: t('shopOrHome') }, { value: 'shop', label: t('atShop') }, { value: 'away', label: t('atHome') }]} /></div></div></section>
       {!data ? <section className="street"><p role="status">{t(error ? 'e_network' : 'loading')}</p>{error && <Button kind="line" onClick={() => void refresh()}>{t('tryAgain')}</Button>}</section>
         : !list.length ? <section className="street"><p className="empty">{t('noGrooms')}</p></section>
         : list.map(x => <section key={x.shop.id} className="street groom-shop">
