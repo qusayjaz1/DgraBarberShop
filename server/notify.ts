@@ -31,8 +31,8 @@ export function twilio(env: Record<string, string | undefined>): Sms {
   }
 }
 
-export interface Outgoing { customerId: string; name: string; kind: Message['kind']; text: string }
-type Facts = Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items' | 'code'>> & { name: string; lang: Lang }
+export interface Outgoing { customerId: string; name: string; kind: Message['kind']; text: string; bookingId?: string; /** Logged for the staff, not sent. */ hold?: boolean }
+type Facts = Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items' | 'code' | 'id'>> & { name: string; lang: Lang }
 
 export function fill(db: Database, template: string, f: Facts, link: string) {
   const ar = f.lang === 'ar', barber = db.barbers.find(b => b.id === f.barberId)
@@ -45,7 +45,13 @@ export function fill(db: Database, template: string, f: Facts, link: string) {
 }
 
 export function fromTemplate(db: Database, kind: TemplateKey, f: Facts & { customerId: string }, link: string): Outgoing {
-  return { customerId: f.customerId, name: f.name, kind, text: fill(db, (f.lang === 'ar' ? db.settings.templatesAr : db.settings.templates)[kind], f, link) }
+  return { customerId: f.customerId, name: f.name, kind, bookingId: f.id, text: fill(db, (f.lang === 'ar' ? db.settings.templatesAr : db.settings.templates)[kind], f, link) }
+}
+
+/** Palestinian and Israeli mobiles share one calling area, so a shop with either code reaches both. */
+export function reachable(phone: string, countryCode: string) {
+  const near = ['970', '972'].includes(countryCode) ? ['970', '972'] : [countryCode]
+  return near.some(code => phone.startsWith(code))
 }
 
 export async function deliver(sms: Sms, out: Outgoing[], now: Date): Promise<Message[]> {
@@ -53,7 +59,7 @@ export async function deliver(sms: Sms, out: Outgoing[], now: Date): Promise<Mes
   for (let i = 0; i < out.length; i += 5) {
     log.push(...await Promise.all(out.slice(i, i + 5).map(async m => ({
       id: newId(), to: m.customerId, name: m.name, kind: m.kind, text: m.text, createdAt: now.toISOString(),
-      status: !sms.on ? 'notSent' as const : await sms.send('+' + m.customerId, m.text) ? 'sent' as const : 'failed' as const,
+      status: !sms.on || m.hold ? 'notSent' as const : await sms.send('+' + m.customerId, m.text) ? 'sent' as const : 'failed' as const,
     }))))
   }
   return log

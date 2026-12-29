@@ -56,7 +56,7 @@ function Mine({ data, onChange, onBack }: { data: CustomerBooking; onChange: (r:
       </div>
       <TicketCard {...b} barber={i.of(c.barbers.find(x => x.id === b.barberId))} />
       {sheet === 'cancel' && <Confirm title={t('cancelSure')} text={t('cancelText')} yes={t('cancelBooking')} no={t('keep')} onClose={() => setSheet('')} onYes={async () => { await act('cancel'); toast(t('cancelled')) }} />}
-      {sheet === 'move' && <Sheet wide title={t('change')} onClose={() => setSheet('')}><TimePicker serviceIds={b.items.map(x => x.id)} barberId={b.barberId} value={when} onPick={setWhen} /><div className="row end sticky"><Button busy={run.busy} disabled={when.start === null} onClick={() => run(async () => { await act('move', { ...when, barberId: b.barberId }); setSheet(''); toast(t('moved')) })}>{when.start === null ? t('change') : <>{t('change')}: <bdi className="num">{i.time(when.start)}</bdi></>}</Button></div></Sheet>}
+      {sheet === 'move' && <Sheet wide title={t('change')} onClose={() => setSheet('')}><TimePicker serviceIds={b.items.map(x => x.id)} barberId={b.barberId} length={b.end - b.start} value={when} onPick={setWhen} /><div className="row end sticky"><Button busy={run.busy} disabled={when.start === null} onClick={() => run(async () => { await act('move', { ...when, barberId: b.barberId }); setSheet(''); toast(t('moved')) })}>{when.start === null ? t('change') : <>{t('change')}: <bdi className="num">{i.time(when.start)}</bdi></>}</Button></div></Sheet>}
     </div>
   )
 }

@@ -37,10 +37,10 @@ export function TicketCard({ items, barber, date, start, end, price, code, name,
   )
 }
 
-export function TimePicker({ serviceIds, barberId, value, onPick }: { serviceIds: string[]; barberId: string; value: { date: string; start: number | null }; onPick: (v: { date: string; start: number | null }) => void }) {
+export function TimePicker({ serviceIds, barberId, length, value, onPick }: { serviceIds: string[]; barberId: string; length?: number; value: { date: string; start: number | null }; onPick: (v: { date: string; start: number | null }) => void }) {
   const { t, date: fmt, time, rtl, lang } = useI18n(), dayName = useDayName()
   const [days, setDays] = useState<DayInfo[] | null>(null), [slots, setSlots] = useState<Slot[] | null>(null), [failed, setFailed] = useState(false), [n, setN] = useState(0)
-  const strip = useRef<HTMLDivElement>(null), query = `services=${serviceIds.join(',')}&barber=${barberId}`
+  const strip = useRef<HTMLDivElement>(null), query = `services=${serviceIds.join(',')}&barber=${barberId}${length ? `&length=${length}` : ''}`
 
   useEffect(() => {
     let live = true

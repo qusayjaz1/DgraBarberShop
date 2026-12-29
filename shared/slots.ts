@@ -24,13 +24,13 @@ export function busy(db: Book, barberId: string, date: string, opts: { ignoreId?
 export const totalMinutes = (db: Book, serviceIds: string[]) => serviceIds.reduce((n, id) => n + (db.services.find(s => s.id === id)?.duration ?? 0), 0)
 
 export function barbersFor(db: Book, barberId: string, serviceIds: string[]): Barber[] {
-  return db.barbers.filter(b => b.active && (barberId === 'any' || !barberId || b.id === barberId) && (!b.serviceIds || serviceIds.every(s => b.serviceIds!.includes(s))))
+  return db.barbers.filter(b => b.active && (barberId === 'any' || !barberId || b.id === barberId) && (!b.serviceIds || serviceIds.every(s => b.serviceIds!.includes(s) || !db.services.some(x => x.id === s))))
 }
 
-export interface SlotQuery { date: string; serviceIds: string[]; barberId: string; now: Moment; ignoreId?: string; ignoreBookings?: boolean }
+export interface SlotQuery { date: string; serviceIds: string[]; barberId: string; now: Moment; ignoreId?: string; ignoreBookings?: boolean; /** Minutes, when a booking keeps a length the services no longer add up to. */ length?: number }
 
 export function daySlots(db: Book, q: SlotQuery): Slot[] {
-  const ahead = daysBetween(q.now.date, q.date), length = totalMinutes(db, q.serviceIds)
+  const ahead = daysBetween(q.now.date, q.date), length = q.length || totalMinutes(db, q.serviceIds)
   if (ahead < 0 || ahead > db.settings.daysAhead || !length) return []
   const step = db.settings.slotMinutes, found = new Map<number, string[]>()
   for (const barber of barbersFor(db, q.barberId, q.serviceIds)) {

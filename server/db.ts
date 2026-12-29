@@ -24,21 +24,21 @@ export function defaultSettings(): Settings {
     queueOn: true, loyaltyEvery: 10, remindHours: 2, autoConfirm: true, bookingUrl: '',
     templates: {
       confirm: '{shop}: {name}, your chair is booked for {date} at {time} with {barber}. Code {code}. Change or cancel: {link}',
-      reminder: '{shop}: {name}, see you today at {time} with {barber}. Need to change it? {link}',
+      reminder: '{shop}: {name}, see you {date} at {time} with {barber}. Need to change it? {link}',
       cancelled: '{shop}: {name}, your booking on {date} at {time} is cancelled. Book again: {link}',
       moved: '{shop}: {name}, your booking is now {date} at {time} with {barber}. Code {code}.',
       waitlist: '{shop}: {name}, a chair just opened on {date}. First to book gets it: {link}',
       queue: '{shop}: {name}, your chair is ready. Come on in.',
-      broadcast: 'Good morning {name}. See you today at {time}. {shop}',
+      broadcast: 'Hello {name}. See you {date} at {time}. {shop}',
     },
     templatesAr: {
       confirm: '{shop}: {name}، تم حجز كرسيك يوم {date} الساعة {time} عند {barber}. الرمز {code}. للتعديل أو الإلغاء: {link}',
-      reminder: '{shop}: {name}، موعدك اليوم الساعة {time} عند {barber}. للتعديل: {link}',
+      reminder: '{shop}: {name}، موعدك يوم {date} الساعة {time} عند {barber}. للتعديل: {link}',
       cancelled: '{shop}: {name}، أُلغي حجزك يوم {date} الساعة {time}. للحجز من جديد: {link}',
       moved: '{shop}: {name}، أصبح موعدك يوم {date} الساعة {time} عند {barber}. الرمز {code}.',
       waitlist: '{shop}: {name}، توفر كرسي يوم {date}. الأسبقية لمن يحجز أولاً: {link}',
       queue: '{shop}: {name}، كرسيك جاهز. تفضل.',
-      broadcast: 'صباح الخير {name}. موعدك اليوم الساعة {time}. {shop}',
+      broadcast: 'مرحباً {name}. موعدك يوم {date} الساعة {time}. {shop}',
     },
   }
 }

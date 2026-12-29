@@ -11,7 +11,8 @@ export function setup(opts: { smsOn?: boolean; now?: Date; setupCode?: string } 
   const store = new MemoryStore()
   const sent: { to: string; text: string }[] = []
   let now = opts.now ?? NOW
-  const sms: Sms = { on: !!opts.smsOn, send: async (to, text) => { sent.push({ to, text }); return true } }
+  const sms: Sms = { on: !!opts.smsOn, send: async (to, text) => { if (line.down) return false; sent.push({ to, text }); return true } }
+  const line = { down: false }
   const api = createApi({ store, sms, now: () => now, setupCode: opts.setupCode })
   const call = async (method: string, path: string, body?: unknown, token = '', ip = '1.1.1.1') => {
     const res = await api.fetch(new Request('https://shop.test/api/' + path, {
@@ -29,5 +30,5 @@ export function setup(opts: { smsOn?: boolean; now?: Date; setupCode?: string } 
   const book = (over: Record<string, unknown> = {}, ip?: string) => call('POST', 'bookings', {
     name: 'Sami', phone: '0591234567', serviceIds: ['svc1'], barberId: 'b1', date: TOMORROW, start: 600, lang: 'en', note: '', ...over,
   }, '', ip)
-  return { store, api, call, sent, owner, barber, book, setNow: (d: Date) => { now = d } }
+  return { store, api, call, sent, line, owner, barber, book, setNow: (d: Date) => { now = d } }
 }

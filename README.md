@@ -48,6 +48,8 @@ Connect the repository. `netlify.toml` has the build settings, and data is store
 
 Without Twilio nothing is sent automatically. Each message is prepared with a WhatsApp button instead.
 
+Texts that customers trigger go only to the shop's own calling area (970 and 972 count as one), with at most 8 a day to one number and 200 a day in total. Anything above that waits in the message log for you to send.
+
 For the phone line, point the Twilio number's voice webhook at `https://YOUR-SITE/twilio/voice`.
 
 ## How it is built

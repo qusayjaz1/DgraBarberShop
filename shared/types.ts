@@ -31,13 +31,14 @@ export type StaffBarber = Omit<Barber, 'pinHash'> & { hasPin: boolean }
 export type BookingStatus = 'booked' | 'inChair' | 'done' | 'noshow' | 'cancelled'
 export type PayMethod = 'cash' | 'card' | 'transfer'
 export interface BookedItem { id: string; name: string; nameAr: string; price: number; duration: number }
-export interface Payment { amount: number; tip: number; method: PayMethod; free: boolean }
+/** `stamps` is what a free cut cost, so undoing it gives back exactly that. */
+export interface Payment { amount: number; tip: number; method: PayMethod; free: boolean; stamps?: number }
 
 export interface Booking {
   id: string; code: string; customerId: string; name: string; phone: string; lang: Lang
   items: BookedItem[]; barberId: string; date: string; start: number; end: number; price: number
   status: BookingStatus; source: 'online' | 'staff' | 'queue'; note: string
-  createdAt: string; reminded: boolean; reviewed: boolean; cancelledBy: '' | 'customer' | 'staff'
+  createdAt: string; reminded: boolean; reminderTries?: number; reviewed: boolean; cancelledBy: '' | 'customer' | 'staff'
   payment: Payment | null
 }
 export interface Block { id: string; barberId: string; date: string; start: number; end: number; reason: string }

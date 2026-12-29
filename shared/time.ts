@@ -16,10 +16,12 @@ export const minutes = (s: string) => { const [h, m] = s.split(':').map(Number);
 
 /** Digits only, with country code. Empty string when it cannot be a phone number. */
 export function normalizePhone(raw: string, countryCode: string): string {
-  const text = String(raw ?? '').trim()
+  const text = String(raw ?? '').trim().replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) & 15))
   let d = text.replace(/\D/g, '')
   if (d.startsWith('00')) d = d.slice(2)
   else if (!text.startsWith('+') && d.startsWith('0')) d = countryCode + d.slice(1)
+  else if (!text.startsWith('+') && (d.length === 9 || d.length === 10) && !d.startsWith(countryCode)) d = countryCode + d
+  if (d.startsWith(countryCode + '0')) d = countryCode + d.slice(countryCode.length + 1)
   return d.length >= 9 && d.length <= 15 ? d : ''
 }
 
