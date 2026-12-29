@@ -22,27 +22,30 @@ def cloud(job):
     n = sum(amp * (np.minimum(np.abs(band(rng, shape, H * size)), 2.2) - .8) for size, amp in ((.42, .16), (.21, .105), (.105, .055), (.052, .028), (.026, .013)))
     base = .80; flat = step(0, 1, (base + .06 - y - warp * 1.4) / .17)
     d = step(.0, .20, body * .9 + n) * flat
-    # Light comes from the upper left and a little in front; each cell is as bright as the cloud between it and the sun lets it be.
-    k = 15. / H; sun = np.zeros(shape, 'f4'); T = np.zeros((W, D), 'f4')
-    for j in range(H):
-        T = np.roll(np.roll(T, 1, 0), -1, 1) if j % 2 else np.roll(T, 1, 0)
-        if j % 6 == 0: T = (T * 2 + np.roll(T, 1, 0) + np.roll(T, -1, 0)) / 4
-        sun[j] = np.exp(-T * .62) * .74 + np.exp(-T * .13) * .26; T = T * .994 + d[j] * k * 1.5
-    up = 1 - step(.15, base, y)
-    a = np.zeros((H, W), 'f4'); lit = np.zeros((H, W), 'f4'); sky = np.zeros((H, W), 'f4'); far = np.zeros((H, W), 'f4'); left = np.ones((H, W), 'f4')
+    # Two lights: the last of the sun, from below on the right, and the moon, from above on the left. Each cell is as bright as the cloud between it and the light lets it be.
+    k = 15. / H
+    def shine(rows, side):
+        out = np.zeros(shape, 'f4'); T = np.zeros((W, D), 'f4')
+        for n_, j in enumerate(rows):
+            T = np.roll(np.roll(T, side, 0), -1, 1) if n_ % 2 else np.roll(T, side, 0)
+            if n_ % 6 == 0: T = (T * 2 + np.roll(T, 1, 0) + np.roll(T, -1, 0)) / 4
+            out[j] = np.exp(-T * .62) * .74 + np.exp(-T * .13) * .26; T = T * .994 + d[j] * k * 1.5
+        return out
+    moon = shine(range(H), 1); sun = shine(range(H - 1, -1, -1), -1)
+    a = np.zeros((H, W), 'f4'); lit = np.zeros((H, W), 'f4'); pale = np.zeros((H, W), 'f4'); far = np.zeros((H, W), 'f4'); left = np.ones((H, W), 'f4')
     for q in range(D):
-        o = 1 - np.exp(-d[:, :, q] * k * 3.4); w = left * o; lit += w * sun[:, :, q]; sky += w * (up[:, :, 0] if up.shape[2] == 1 else up[:, :, q]); left *= 1 - o; far += w * q
-    a = 1 - left; s = lit / np.maximum(a, 1e-4); u = sky / np.maximum(a, 1e-4)
+        o = 1 - np.exp(-d[:, :, q] * k * 3.4); w = left * o; lit += w * sun[:, :, q]; pale += w * moon[:, :, q]; left *= 1 - o; far += w * q
+    a = 1 - left; s = soft(lit, 2) / np.maximum(soft(a, 2), 1e-4); u = pale / np.maximum(a, 1e-4)
     # The shape of the nearest side gives the shaded parts their folds back.
-    q = soft(np.where(a > .05, far / np.maximum(a, 1e-4), D * .5), 8); dy, dx = np.gradient(q); m = np.sqrt(1 + dx * dx + dy * dy); face = np.clip((.5 + (.45 * dx + .75 * dy) * .8) / m, 0, 1)
-    v = np.clip((np.clip(s * 1.18, 0, 1) ** .8) * .93 + face * .2 - .03, 0, 1); a = a * step(.2, .55, soft(a, 10))
-    low, mid, high = [np.array(c, 'f4') for c in PAL]
-    v = v[..., None]; rgb = np.where(v < .5, low + (mid - low) * (v / .5), mid + (high - mid) * ((v - .5) / .5)); rgb = rgb + (np.array(GLOW, 'f4') - rgb) * ((1 - u)[..., None] * .34)
+    q = soft(np.where(a > .05, far / np.maximum(a, 1e-4), D * .5), 8); dy, dx = np.gradient(q); m = np.sqrt(1 + dx * dx + dy * dy); above = np.clip((.4 + (.45 * dx + .75 * dy) * .8) / m, 0, 1); below = np.clip((.4 - (.5 * dx + .7 * dy) * .8) / m, 0, 1)
+    warm = np.clip(np.clip(s * 1.15, 0, 1) ** .9 * .80 + below * .34 - .06, 0, 1)[..., None]; cool = np.clip(np.clip(u, 0, 1) ** 1.1 * .62 + above * .34 - .10, 0, 1)[..., None]; a = a * step(.2, .55, soft(a, 10))
+    shade, ember, sunlit, moonlit = [np.array(c, 'f4') for c in PAL]
+    rgb = shade + (ember - shade) * np.clip(warm * 1.9, 0, 1) + (sunlit - ember) * np.clip(warm * 2 - 1, 0, 1); rgb = 255 - (255 - rgb) * (1 - cool * moonlit / 255)
     al = step(.02, .93, a) * 255
     im = Image.fromarray(np.dstack([rgb, al]).clip(0, 255).astype('u1'), 'RGBA'); im = im.crop(im.getchannel('A').point(lambda p: 255 if p > 6 else 0).getbbox())
     im = im.resize((round(im.width * SCALE), round(im.height * SCALE)), Image.LANCZOS); im.save(out + name + '.webp', quality=76, alpha_quality=80, method=6); return name, im.size, os.path.getsize(out + name + '.webp')
-# Sunset: violet in the shade, rose in between, warm white in the sun, peach from below.
-PAL = ((158, 128, 186), (248, 190, 194), (255, 249, 240)); GLOW = (255, 178, 150); SCALE = 2.4
+# Evening: night blue in the shade, plum, then peach where the last sun reaches, and moonlight added on top.
+PAL = ((30, 30, 70), (150, 74, 104), (255, 178, 128), (92, 104, 158)); SCALE = 2.4
 if __name__ == '__main__':
     out = sys.argv[1]; seed = [int(x) for x in sys.argv[2:5]] or [12, 4, 33]
     jobs = [('cloud-1', seed[0], 560, 260, [(.15, .66, .15), (.27, .57, .22), (.40, .47, .27), (.53, .42, .30), (.66, .52, .26), (.78, .62, .19), (.87, .68, .12), (.5, .66, .26), (.36, .66, .23), (.64, .66, .24)], out),
