@@ -1,10 +1,13 @@
 import { motion } from 'motion/react'
 import { Ban, CalendarPlus, UserPlus } from 'lucide-react'
-import { useState } from 'react'
-import type { Booking, QueueEntry } from '../../shared/types.ts'
+import { useEffect, useRef, useState } from 'react'
+import type { Booking, QueueEntry, StaffBarber } from '../../shared/types.ts'
+import { hoursFor } from '../../shared/slots.ts'
+import { weekday } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Status } from '../customer/my.tsx'
-import { Button, ease, Face, Rolling, Sheet } from '../ui.tsx'
+import { tileOf } from '../heads.ts'
+import { Button, CutPic, ease, Face, Rolling, Sheet } from '../ui.tsx'
 import { AddSheet, type AddKind } from './add-sheet.tsx'
 import { useAct, useStaff } from './state.tsx'
 
@@ -12,15 +15,15 @@ export function Today() {
   const i = useI18n(), { t } = i, { s, owner } = useStaff(), [add, setAdd] = useState<AddKind | ''>('')
   const list = s.bookings.filter(b => b.date === s.today && b.status !== 'cancelled').sort((a, b) => a.start - b.start)
   const next = list.filter(b => b.status === 'booked'), past = list.filter(b => b.status === 'done' || b.status === 'noshow').reverse()
-  const chairs = s.barbers.filter(b => b.active && (owner || b.id === s.session.barberId)), taken = list.reduce((n, b) => n + (b.payment?.amount ?? 0), 0)
+  const team = s.barbers.filter(b => (owner || b.id === s.session.barberId) && (b.active || list.some(x => x.barberId === b.id))), taken = list.reduce((n, b) => n + (b.payment?.amount ?? 0), 0)
   return (
     <>
       <header className="desk-head"><h1>{i.date(s.today, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
         <div className="row"><Button onClick={() => setAdd('booking')}><CalendarPlus size={18} />{t('addBooking')}</Button><Button kind="line" onClick={() => setAdd('queue')}><UserPlus size={18} />{t('addWalkin')}</Button><Button kind="line" onClick={() => setAdd('block')}><Ban size={18} />{t('blockTime')}</Button></div></header>
       <dl className="tally"><div><dt>{t('bookedToday')}</dt><dd><Rolling value={next.length} /></dd></div><div><dt>{t('doneToday')}</dt><dd><Rolling value={past.filter(b => b.status === 'done').length} /></dd></div><div><dt>{t('takenToday')}</dt><dd className="num">{i.money(taken, s.settings.currency)}</dd></div></dl>
-      <ul className="chairs">{chairs.map(b => <Chair key={b.id} id={b.id} next={next.find(x => x.barberId === b.id)} now={list.find(x => x.barberId === b.id && x.status === 'inChair')} />)}</ul>
+      <Board team={team} list={list} />
       <div className="today-cols">
-        <section><h2>{t('upNext')}</h2>{next.length ? <ul className="rows">{next.map(b => <Row key={b.id} b={b} />)}</ul> : <p className="empty">{t('noBookings')}</p>}
+        <section><h2>{t('upNext')}</h2>{next.length ? <ul className="rows">{next.slice(0, 8).map(b => <Row key={b.id} b={b} />)}</ul> : <p className="empty">{t('noBookings')}</p>}
           {past.length > 0 && <><h2 className="later">{t('earlier')}</h2><ul className="rows">{past.map(b => <Row key={b.id} b={b} />)}</ul></>}</section>
         <section className="first-s"><h2>{t('queue')}</h2>{s.queue.length ? <ul className="rows">{s.queue.map(e => <Waiting key={e.id} e={e} />)}</ul> : <p className="empty">{t('queueEmpty')}</p>}</section>
       </div>
@@ -29,16 +32,41 @@ export function Today() {
   )
 }
 
-function Chair({ id, now, next }: { id: string; now?: Booking; next?: Booking }) {
-  const i = useI18n(), { t } = i, { s, open } = useStaff(), act = useAct(), b = s.barbers.find(x => x.id === id)!
-  const left = now ? now.end - s.now : 0, part = now ? Math.min(1, Math.max(.02, (s.now - now.start) / Math.max(1, now.end - now.start))) : 0
+const HOUR = 148
+/** The day as one lane per chair, with the hours running along it and a red line at now. */
+function Board({ team, list }: { team: StaffBarber[]; list: Booking[] }) {
+  const i = useI18n(), { t } = i, { s, open } = useStaff(), box = useRef<HTMLDivElement>(null), day = s.settings.hours[weekday(s.today)], blocks = s.blocks.filter(b => b.date === s.today)
+  const first = Math.floor(Math.min(day.closed ? 540 : day.open, ...list.map(b => b.start)) / 60), last = Math.ceil(Math.max(day.closed ? 1080 : day.close, ...list.map(b => b.end)) / 60)
+  const x = (m: number) => (Math.min(last * 60, Math.max(first * 60, m)) - first * 60) / 60 * HOUR, now = s.now >= first * 60 && s.now <= last * 60
+  useEffect(() => { box.current?.scrollTo({ left: (i.rtl ? -1 : 1) * Math.max(0, x(s.now) - 120) }) }, [i.rtl])
   return (
-    <li className={now ? 'chair on' : 'chair'}>
-      <header><Face name={i.of(b)} photo={b.photo} size={36} /><b>{i.of(b)}</b>{now && <span className={left < 0 ? 'num over' : 'num'}>{left < 0 ? t('minOver', { n: -left }) : t('minLeft', { n: left })}</span>}</header>
-      {now ? <><button type="button" className="chair-who" onClick={() => open(now)}><strong><bdi>{now.name}</bdi></strong><span>{i.names(now.items)}</span>{now.note && <span><bdi>{now.note}</bdi></span>}</button>
-        <div className="progress" role="img" aria-label={`${Math.round(part * 100)}%`}><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: part }} transition={{ duration: .8, ease }} /></div><Button kind="light" onClick={() => open(now)}>{t('finish')}</Button></>
-        : <><p className="chair-who"><strong>{t('chairFree')}</strong><span>{next ? <>{t('untilNext', { t: i.time(next.start) })}{t('comma')}<bdi>{next.name}</bdi></> : t('nothingNext')}</span></p>{next && <Button kind="line" busy={act.busy} onClick={() => act('POST', 'staff/bookings/' + next.id, { action: 'start' })}>{t('start')}</Button>}</>}
-    </li>
+    <div className="board" ref={box} role="group" aria-label={t('today')} tabIndex={0}>
+      <div className="board-in" style={{ '--track': (last - first) * HOUR + 'px', '--hour': HOUR + 'px' } as React.CSSProperties}>
+        <div className="lane-hours" aria-hidden="true">{Array.from({ length: last - first }, (_, k) => <span key={k} className="num" style={{ insetInlineStart: k * HOUR }}>{i.time((first + k) * 60)}</span>)}</div>
+        {team.map(b => {
+          const mine = list.filter(z => z.barberId === b.id), h = hoursFor(s, b, s.today), on = mine.find(z => z.status === 'inChair'), next = mine.find(z => z.status === 'booked')
+          return (
+            <div key={b.id} className="lane">
+              <LaneHead b={b} on={on} next={next} />
+              <div className="lane-track">
+                {(h ? [[first * 60, h.start], [h.end, last * 60]] : [[first * 60, last * 60]]).filter(([a, z]) => z > a).map(([a, z]) => <i key={a} className="lane-off" style={{ insetInlineStart: x(a), inlineSize: x(z) - x(a) }} />)}
+                {now && <i className="lane-now" style={{ insetInlineStart: x(s.now) }} />}
+                {blocks.filter(z => !z.barberId || z.barberId === b.id).map(z => x(z.end) > x(z.start) && <span key={z.id} className="lane-block" style={{ insetInlineStart: x(z.start), inlineSize: x(z.end) - x(z.start) - 2 }}><bdi>{z.reason || t('blocked')}</bdi></span>)}
+                {mine.map(z => <button key={z.id} type="button" className={`lane-item is-${z.status}`} style={{ insetInlineStart: x(z.start), inlineSize: Math.max(44, x(z.end) - x(z.start) - 2) }} onClick={() => open(z)}><b><bdi>{z.name}</bdi></b><small className="num">{i.time(z.start)}{t('comma')}{i.names(z.items)}</small></button>)}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function LaneHead({ b, on, next }: { b: StaffBarber; on?: Booking; next?: Booking }) {
+  const i = useI18n(), { t } = i, { s, open } = useStaff(), act = useAct(), left = on ? on.end - s.now : 0
+  return (
+    <div className="lane-head"><Face name={i.of(b)} photo={b.photo} size={44} /><span className="grow"><b>{i.of(b)}</b><small className={left < 0 ? 'num over' : 'num'}>{on ? left < 0 ? t('minOver', { n: -left }) : t('minLeft', { n: left }) : next ? t('untilNext', { t: i.time(next.start) }) : t('chairFree')}</small></span>
+      {on ? <Button small onClick={() => open(on)}>{t('finish')}</Button> : next && <Button small kind="line" busy={act.busy} aria-label={`${t('start')}: ${next.name}`} onClick={() => act('POST', 'staff/bookings/' + next.id, { action: 'start' })}>{t('start')}</Button>}</div>
   )
 }
 
@@ -47,6 +75,7 @@ export function Row({ b, day }: { b: Booking; day?: boolean }) {
   return (
     <motion.li layout="position" transition={{ duration: .25, ease }}><button type="button" className="line" onClick={() => open(b)}>
       <span className="line-time num">{day && <small>{i.date(b.date, { day: 'numeric', month: 'short' })}</small>}{i.time(b.start)}</span>
+      {b.cut ? <span className="mini-tile" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span> : <span className="mini-tile" />}
       <span className="grow"><b><bdi>{b.name}</bdi></b><small>{i.names(b.items)}{owner && <>{t('comma')}{i.of(s.barbers.find(x => x.id === b.barberId))}</>}</small></span>
       {b.payment ? <span className="num">{i.money(b.payment.amount, s.settings.currency)}</span> : late ? <span className="status status-noshow">{t('late')}</span> : b.status !== 'booked' && <Status s={b.status} />}
     </button></motion.li>

@@ -13,8 +13,9 @@ const shine = (d: string, c = '#4a4e70') => `<path d="${d}" stroke="${c}" stroke
 const sides = (h: string, id: string, fade: FadeHeight | '', plain: number) => {
   const d = 'M49 112V74Q52 52 70 46L64 84L57 90V112Z M151 112V74Q148 52 130 46L136 84L143 90V112Z'
   if (!fade) return `<path d="${d}" fill="${h}" opacity="${plain}"/>`
-  const [from, to] = { low: [.62, 1], mid: [.34, .86], high: [.04, .5] }[fade]
-  return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="${from}" stop-color="${h}"/><stop offset="${to}" stop-color="${h}" stop-opacity="0"/></linearGradient><path d="${d}" fill="url(#${id})"/>`
+  // Tucked in to the head's own outline, so the skin that shows through reads as skin.
+  const close = 'M51 112V84Q51 60 68 46L64 84L58 90V112Z M149 112V84Q149 60 132 46L136 84L142 90V112Z', [from, to] = { low: [.7, 1], mid: [.4, .72], high: [.08, .38] }[fade]
+  return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="${from}" stop-color="${h}"/><stop offset="${to}" stop-color="${h}" stop-opacity="0"/></linearGradient><path d="${close}" fill="url(#${id})"/>`
 }
 
 interface Look { skin: keyof typeof SKIN; hair: string; tile: string; shirt: string; side: number; top: (h: string) => string; beard?: (h: string) => string; /** Has no sides to fade. */ solid?: boolean }
@@ -51,7 +52,7 @@ const shelf = [
   `<ellipse cx="100" cy="178" rx="62" ry="18" fill="${INK}"/><path d="M38 120V178Q38 196 100 196Q162 196 162 178V120Z" fill="${RED}"/><ellipse cx="100" cy="120" rx="62" ry="18" fill="#f06a50"/><ellipse cx="100" cy="117" rx="48" ry="12" fill="${WHITE}"/><path d="M60 156H140" stroke="${WHITE}" stroke-width="10"/>`,
   `<path d="M84 40H116V74H84Z" fill="${INK}"/><path d="M66 96Q66 74 84 74H116Q134 74 134 96V196H66Z" fill="${SKY}"/><path d="M66 122H134V168H66Z" fill="${WHITE}"/><path d="M80 138H120M80 152H106" stroke="${INK}" stroke-width="6"/>`,
   `<path d="M90 30H110V64H90Z" fill="${INK}"/><path d="M82 60H118V78H82Z" fill="#4a4e70"/><path d="M70 92Q70 78 84 78H116Q130 78 130 92V196H70Z" fill="#a5623f"/><path d="M70 116H130V170H70Z" fill="${YELLOW}"/><circle cx="100" cy="143" r="12" fill="${INK}"/>`,
-  `<path d="M34 92H166V122H34Z" fill="${INK}"/>${Array.from({ length: 12 }, (_, i) => `<path d="M${36 + i * 11} 122H${42 + i * 11}V${i < 6 ? 178 : 168}H${36 + i * 11}Z" fill="${INK}"/>`).join('')}`,
+  `<path d="M30 84H170V118H30Z" fill="${INK}"/>${[...Array.from({ length: 6 }, (_, i) => [30 + i * 13, 7]), ...Array.from({ length: 8 }, (_, i) => [108 + i * 8.3, 3.9])].map(([x, w]) => `<path d="M${x} 118h${w}v58h-${w}z" fill="${INK}"/>`).join('')}`,
 ]
 export const drawProduct = (n: number) => shelf[n % shelf.length]
 export const asImage = (inner: string, back: string, box = '0 0 200 230') => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}"><style>.eyes-shut,.lips{display:none}</style><rect width="200" height="230" fill="${back}"/>${inner}</svg>`)}`

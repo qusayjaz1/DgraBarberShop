@@ -1,18 +1,18 @@
 import { motion } from 'motion/react'
-import { Copy, Download } from 'lucide-react'
+import { Copy, Download, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Report } from '../../shared/types.ts'
 import { addDays } from '../../shared/time.ts'
 import { api } from '../lib/api.ts'
 import { usePoll } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
-import { Button, ease, Face, Rolling, Segments, useRun, useToast } from '../ui.tsx'
-import { useStaff } from './state.tsx'
+import { Button, ease, Face, Field, Rolling, Segments, Sheet, useRun, useToast } from '../ui.tsx'
+import { useAct, useStaff } from './state.tsx'
 
 const spans = { 7: 'days7', 30: 'days30', 90: 'days90' } as const
 export function Money() {
   const i = useI18n(), { t } = i, { s, owner } = useStaff(), [span, setSpan] = useState<'7' | '30' | '90'>('30'), run = useRun(), toast = useToast()
-  const from = addDays(s.today, 1 - Number(span)), { data: r } = usePoll(() => api<Report>('GET', `staff/report?from=${from}&to=${s.today}`), 60_000, [from, s.today])
+  const from = addDays(s.today, 1 - Number(span)), { data: r, refresh } = usePoll(() => api<Report>('GET', `staff/report?from=${from}&to=${s.today}`), 60_000, [from, s.today])
   const money = (n: number) => i.money(n, s.settings.currency), change = r && r.previousRevenue ? Math.round((r.revenue / r.previousRevenue - 1) * 100) : null
   const csv = () => [['date', 'visits', 'revenue'], ...r!.byDay.map(d => [d.date, d.visits, d.revenue])].map(x => x.join(',')).join('\n')
   const save = () => {
@@ -22,17 +22,38 @@ export function Money() {
   return (
     <>
       <header className="desk-head"><h1>{t('money')}</h1><div className="row"><Segments label={t('date')} value={span} onChange={setSpan} options={(['7', '30', '90'] as const).map(value => ({ value, label: t(spans[value]) }))} /><Button kind="line" small disabled={!r?.visits} onClick={save}>{__DEMO__ ? <Copy size={16} /> : <Download size={16} />}{t(__DEMO__ ? 'copyCsv' : 'csv')}</Button></div></header>
-      {!r ? <p className="empty">{t('loading')}</p> : !r.visits ? <p className="empty">{t('noMoney')}</p> : <>
+      {!r ? <p className="empty">{t('loading')}</p> : !r.visits && !r.products && !r.expenses && !r.giftSold ? <p className="empty">{t('noMoney')}</p> : <>
         <section className="money-lead"><h2>{t('revenue')}</h2><p className="money-big num">{money(r.revenue)}</p>{change !== null && <p className="muted">{t('vsPrev', { n: `\u2066${change > 0 ? '+' : ''}${change}%\u2069`, d: span })}</p>}
-          <Bars key={span} report={r} weekly={span === '90'} money={money} /></section>
+          {r.revenue > 0 && <Bars key={span} report={r} weekly={span === '90'} money={money} />}</section>
         <dl className="tally wide"><div><dt>{t('visits')}</dt><dd><Rolling value={r.visits} /></dd></div><div><dt>{t('average')}</dt><dd className="num">{money(r.average)}</dd></div><div><dt>{t('tips')}</dt><dd className="num">{money(r.tips)}</dd></div><div><dt>{t('noShows')}</dt><dd><Rolling value={r.noShows} /></dd></div></dl>
         <div className="money-cols">
           <section><h2>{t(owner ? 'byBarber' : 'share')}</h2><div className="scroll-x"><table className="table"><thead><tr><th>{t('barber')}</th><th>{t('visits')}</th><th>{t('revenue')}</th><th className="hide-s">{t('tips')}</th><th>{t('share')}</th></tr></thead><tbody>{r.byBarber.filter(b => b.visits || owner).map(b => { const who = s.barbers.find(x => x.id === b.barberId); return <tr key={b.barberId}><th scope="row"><span><Face name={i.of(who)} photo={who?.photo} size={28} />{i.of(who)}</span></th><td>{b.visits}</td><td>{money(b.revenue)}</td><td className="hide-s">{money(b.tips)}</td><td><b>{money(b.commission + b.tips)}</b></td></tr> })}</tbody></table></div><p className="muted small">{t('payNote')}</p></section>
           <section><h2>{t('popular')}</h2><ul className="ranks">{r.byService.map(x => <li key={x.id}><span>{i.of(x)}</span><span className="num">{money(x.revenue)}</span><i><motion.b initial={{ scaleX: 0 }} animate={{ scaleX: x.revenue / Math.max(1, r.byService[0].revenue) }} transition={{ duration: .5, ease }} /></i></li>)}</ul></section>
         </div>
-        <Heat heat={r.heat} />
+        {owner && <Statement r={r} from={from} money={money} reload={refresh} />}
+        {r.visits > 0 && <Heat heat={r.heat} />}
       </>}
     </>
+  )
+}
+
+/** How takings turn into what stays, top to bottom like a till receipt, with the expenses that go into it. */
+function Statement({ r, from, money, reload }: { r: Report; from: string; money: (n: number) => string; reload: () => Promise<void> }) {
+  const i = useI18n(), { t } = i, { s, act } = useStaff(), drop = useAct(), run = useRun(), [add, setAdd] = useState(false), [label, setLabel] = useState(''), [amount, setAmount] = useState(''), [date, setDate] = useState(s.today)
+  const share = r.byBarber.reduce((n, b) => n + b.commission, 0), list = s.expenses.filter(e => e.date >= from && e.date <= s.today).sort((a, b) => b.date.localeCompare(a.date)), unspent = s.giftCards.reduce((n, g) => n + g.balance, 0)
+  const less = (n: number) => `\u2066−\u2069${money(n)}`, line = (name: string, n: number, minus?: boolean) => <div><dt>{name}</dt><dd className="num">{minus && n ? less(n) : money(n)}</dd></div>
+  const taken = Object.values(r.byMethod).reduce((n, x) => n + x, 0)
+  return (
+    <div className="money-cols">
+      <section><h2>{t('kept')}</h2>
+        <dl className="receipt">{line(t('revenue'), r.revenue)}{line(t('productsSold'), r.products)}{line(t('productCost'), r.productCost, true)}{line(t('barberPay'), share, true)}{line(t('expenses'), r.expenses, true)}<div className="sum"><dt>{t('kept')}</dt><dd className="num">{r.kept < 0 ? less(-r.kept) : money(r.kept)}</dd></div></dl>
+        <h2 className="later">{t('howPaid')}</h2>
+        <ul className="ranks">{(['cash', 'card', 'transfer'] as const).map(m => <li key={m}><span>{t(m)}</span><span className="num">{money(r.byMethod[m])}</span><i><motion.b initial={{ scaleX: 0 }} animate={{ scaleX: r.byMethod[m] / Math.max(1, taken) }} transition={{ duration: .5, ease }} /></i></li>)}</ul><p className="muted small">{t('howPaidNote')}</p>
+        <h2 className="later">{t('giftCards')}</h2><dl className="receipt">{line(t('sold'), r.giftSold)}{line(t('onGift'), r.giftUsed)}{line(t('giftOpen'), unspent)}</dl></section>
+      <section><div className="row between"><h2>{t('expenses')}</h2><Button small kind="line" onClick={() => setAdd(true)}><Plus size={16} />{t('addExpense')}</Button></div>
+        {list.length ? <ul className="rows">{list.map(e => <li key={e.id} className="line still"><span className="grow"><b><bdi>{e.label}</bdi></b><small className="num">{i.date(e.date, { day: 'numeric', month: 'short' })}</small></span><span className="num">{money(e.amount)}</span><button type="button" className="icon-btn" disabled={drop.busy} aria-label={`${t('remove')}: ${e.label}`} onClick={() => drop('DELETE', 'owner/expenses/' + e.id).then(reload)}><Trash2 size={18} /></button></li>)}</ul> : <p className="empty">{t('noExpenses')}</p>}</section>
+      {add && <Sheet title={t('addExpense')} onClose={() => setAdd(false)}><form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('POST', 'owner/expenses', { date, amount: Number(amount), label }, t('saved')); await reload(); setAdd(false); setLabel(''); setAmount('') }) }}><Field label={t('expenseFor')} value={label} onChange={e => setLabel(e.target.value)} dir="auto" maxLength={60} required /><div className="grid2"><Field label={t('amount')} type="number" inputMode="numeric" min={1} value={amount} onChange={e => setAmount(e.target.value)} dir="ltr" required /><Field label={t('date')} type="date" max={s.today} value={date} onChange={e => setDate(e.target.value)} required /></div><div className="row end"><Button type="submit" busy={run.busy}>{t('save')}</Button></div></form></Sheet>}
+    </div>
   )
 }
 
@@ -63,6 +84,6 @@ function Heat({ heat }: { heat: number[][] }) {
   const [at, setAt] = useState<{ k: number; h: number; n: number } | null>(null), shown = at ?? best
   return (
     <section className="heat-box"><h2>{t('busiest')}</h2><p className="muted" aria-live="polite">{day(shown.k, 'long')} <bdi className="num">{i.time(shown.h * 60)}</bdi>{t('comma')}{t('visitsN', { n: shown.n })}</p>
-      <div className="scroll-x" tabIndex={0} role="group" aria-label={t('busiest')}><table className="heat" onPointerLeave={() => setAt(null)}><thead><tr><td />{hours.map(h => <th key={h} className="num" scope="col">{h}</th>)}</tr></thead><tbody>{heat.map((row, k) => <tr key={k}><th scope="row">{day(k, 'short')}</th>{hours.map(h => <td key={h} onPointerEnter={() => setAt({ k, h, n: row[h] })} style={{ backgroundColor: row[h] ? `color-mix(in oklab, #0f3d2e ${Math.round(12 + 88 * row[h] / max)}%, #e0f0e7)` : undefined }}><span className="sr">{row[h]}</span></td>)}</tr>)}</tbody></table></div></section>
+      <div className="scroll-x" tabIndex={0} role="group" aria-label={t('busiest')}><table className="heat" onPointerLeave={() => setAt(null)}><thead><tr><td />{hours.map(h => <th key={h} className="num" scope="col">{h}</th>)}</tr></thead><tbody>{heat.map((row, k) => <tr key={k}><th scope="row">{day(k, 'short')}</th>{hours.map(h => <td key={h} onPointerEnter={() => setAt({ k, h, n: row[h] })} style={{ backgroundColor: row[h] ? `color-mix(in oklab, var(--ink) ${Math.round(6 + 94 * row[h] / max)}%, var(--sky))` : undefined }}><span className="sr">{row[h]}</span></td>)}</tr>)}</tbody></table></div></section>
   )
 }

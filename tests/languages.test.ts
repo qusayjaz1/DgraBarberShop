@@ -57,3 +57,12 @@ test('every text exists in all three languages and keeps its fill-ins', () => {
     for (const text of [en, ar, hebrew]) expect(text, key).not.toMatch(/!|—/)
   }
 })
+
+test('counted things read the way people say them', async () => {
+  const { textsIn } = await import('../src/lib/i18n.tsx')
+  expect([0, 1, 2].map(n => textsIn('en').t('visitsN', { n }))).toEqual(['0 visits', '1 visit', '2 visits'])
+  expect([1, 2, 5, 15].map(n => textsIn('ar').t('visitsN', { n }))).toEqual(['زيارة واحدة', 'زيارتان', '5 زيارات', '15 زيارة'])
+  expect([1, 2, 5].map(n => textsIn('he').t('visitsN', { n }))).toEqual(['ביקור אחד', '2 ביקורים', '5 ביקורים'])
+  expect(textsIn('en').t('loyaltyLeft', { n: 1 })).toBe('1 more visit to a free cut')
+  expect(textsIn('en').t('blockAffects', { n: 1 })).toMatch(/^1 booking is/)
+})

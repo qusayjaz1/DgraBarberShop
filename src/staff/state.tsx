@@ -26,6 +26,6 @@ export function StaffProvider({ children, fallback }: { children: ReactNode; fal
 }
 
 /** One-shot actions from a button: runs, refreshes, shows the error if any. */
-export function useAct() { const run = useRun(), { act } = useStaff(); return Object.assign((method: string, path: string, body?: unknown, said?: string) => run(() => act(method, path, body, said)), { busy: run.busy }) }
+export function useAct() { const run = useRun(), { act } = useStaff(); return Object.assign((method: string, path: string, body?: unknown, said?: string) => run(() => act(method, path, body, said)), { busy: run.busy, run }) }
 
 export const whatsappLink = (phoneId: string, text = '') => `https://wa.me/${phoneId}${text ? '?text=' + encodeURIComponent(text) : ''}`

@@ -23,6 +23,7 @@ export function Calendar() {
       <div className="cal" ref={box}>
         <div className="cal-heads" style={{ gridTemplateColumns: `56px repeat(${team.length}, minmax(150px, 1fr))` }}><span />{team.map(b => <span key={b.id}><Face name={i.of(b)} photo={b.photo} size={28} />{i.of(b)}</span>)}</div>
         <div className="cal-grid" style={{ height, gridTemplateColumns: `56px repeat(${team.length}, minmax(150px, 1fr))` }}>
+          {date === s.today && s.now >= first * 60 && s.now <= last * 60 && <div className="cal-now" style={{ insetBlockStart: y(s.now) }}><span className="num">{i.time(s.now)}</span></div>}
           <div className="cal-hours">{Array.from({ length: last - first }, (_, k) => <span key={k} className="num" style={{ insetBlockStart: k * HOUR }}>{i.time((first + k) * 60)}</span>)}</div>
           {team.map(b => { const h = hoursFor(s, b, date); return (
             <div key={b.id} className="cal-col" style={{ backgroundSize: `100% ${HOUR}px` }} onClick={e => { if (e.target !== e.currentTarget) return; const m = first * 60 + Math.floor((e.clientY - e.currentTarget.getBoundingClientRect().top) / HOUR * 60 / 15) * 15; setAdd({ date, start: m, barberId: b.id }) }}>
@@ -31,7 +32,6 @@ export function Calendar() {
               {list.filter(x => x.barberId === b.id).map(x => <button key={x.id} type="button" className={`cal-item is-${x.status}`} style={{ insetBlockStart: y(x.start), blockSize: Math.max(24, y(x.end) - y(x.start) - 2) }} onClick={() => open(x)}><b><bdi>{x.name}</bdi></b><span className="num">{i.time(x.start)} {i.names(x.items)}</span></button>)}
             </div>
           ) })}
-          {date === s.today && s.now >= first * 60 && s.now <= last * 60 && <div className="cal-now" style={{ insetBlockStart: y(s.now) }}><span className="num">{i.time(s.now)}</span></div>}
         </div>
       </div>
       {add && <AddSheet kind="booking" at={add} onClose={() => setAdd(null)} />}

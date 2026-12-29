@@ -63,9 +63,9 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
     </dialog>
   )
 }
-export function Confirm({ title, text, extra, yes, no, onYes, onClose }: { title: string; text: string; extra?: ReactNode; yes: string; no: string; onYes: () => Promise<unknown> | void; onClose: () => void }) {
+export function Confirm({ title, text, extra, yes, no, onYes, onNo, onClose }: { title: string; text: string; extra?: ReactNode; yes: string; no: string; onYes: () => Promise<unknown> | void; /** When the other button does something too, rather than just closing. */ onNo?: () => Promise<unknown> | void; onClose: () => void }) {
   const run = useRun()
-  return <Sheet title={title} onClose={onClose}><p className="muted">{text}</p>{extra}<div className="row end"><Button kind="line" onClick={onClose}>{no}</Button><Button kind="danger" busy={run.busy} onClick={() => run(async () => { await onYes(); onClose() })}>{yes}</Button></div></Sheet>
+  return <Sheet title={title} onClose={onClose}><p className="muted">{text}</p>{extra}<div className="row end"><Button kind="line" busy={onNo && run.busy} onClick={() => onNo ? run(async () => { await onNo(); onClose() }) : onClose()}>{no}</Button><Button kind="danger" busy={run.busy} onClick={() => run(async () => { await onYes(); onClose() })}>{yes}</Button></div></Sheet>
 }
 
 const ToastContext = createContext<(text: string, bad?: boolean) => void>(() => {})

@@ -5,7 +5,7 @@ import { Area, Button, Field, useRun, useToast } from '../ui.tsx'
 import { useStaff, whatsappLink } from './state.tsx'
 
 export function Messages() {
-  const i = useI18n(), { t } = i, { s, act } = useStaff(), run = useRun(), toast = useToast(), [date, setDate] = useState(s.today), [text, setText] = useState(i.lang === 'ar' ? s.settings.templatesAr.broadcast : s.settings.templates.broadcast), [max, setMax] = useState(30)
+  const i = useI18n(), { t } = i, { s, act } = useStaff(), run = useRun(), toast = useToast(), [date, setDate] = useState(s.today), [text, setText] = useState(s.settings[i.lang === 'ar' ? 'templatesAr' : i.lang === 'he' ? 'templatesHe' : 'templates'].broadcast), [max, setMax] = useState(30)
   const people = new Set(s.bookings.filter(b => b.date === date && b.status === 'booked' && b.customerId).map(b => b.customerId)).size
   return (
     <>
