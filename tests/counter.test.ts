@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Database } from '../shared/types.ts'
+import { loadDatabase } from '../server/db.ts'
 import { setup, TODAY } from './helpers.ts'
 
 type S = ReturnType<typeof setup>
@@ -111,4 +112,14 @@ test('adding stock counts from what is there now, and an unused gift card can be
   expect((await s.call('PUT', 'owner/products/' + p.id, { addStock: 10 }, o)).body.stock).toBe(12)
   const card = (await s.call('POST', 'staff/gifts', { amount: 50, name: 'Rami', method: 'cash' }, o)).body.card
   expect((await s.call('DELETE', 'owner/gifts/' + card.id, undefined, o)).status).toBe(200)
+})
+
+test('saving a form keeps the picture it was opened with, and still refuses pictures from elsewhere', async () => {
+  const s = setup(), o = await s.owner(), { id } = (await s.call('PUT', 'owner/products/new', { name: 'Clay', price: 45, stock: 5 }, o)).body
+  const { db, etag } = await loadDatabase(s.store), kept = 'data:image/svg+xml,sample'
+  db.products[0].photo = db.barbers[0].photo = db.styles[0].photo = kept; await s.store.set('db', db, etag)
+  const put = async (path: string, photo: string) => (await s.call('PUT', path, { name: 'Same', photo }, o)).body.photo
+  for (const path of ['owner/products/' + id, 'owner/barbers/' + db.barbers[0].id, 'owner/styles/' + db.styles[0].id]) {
+    expect(await put(path, kept), path).toBe(kept); expect(await put(path, 'https://elsewhere.example/x.png'), path).toBe('')
+  }
 })

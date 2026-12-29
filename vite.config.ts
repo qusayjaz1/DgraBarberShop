@@ -31,7 +31,7 @@ function localApi(): Plugin {
 const demoPage: Plugin = {
   name: 'demo-page',
   transformIndexHtml: html => html.replace(/<link rel="(icon|apple-touch-icon|manifest)"[^>]*>\n?/g, '').replace('</title>', `</title>
-<meta name="claude:search" content="Clickable demo of a barber shop app with made-up sample data, in English and Arabic. Switch between customer, barber and owner at the top. Customers book a chair, pick a fade height, join the walk-in queue and change a booking. Staff run chairs, calendar, clients, checkout, revenue, messages and shop settings.">`),
+<meta name="claude:search" content="Clickable demo of Fadeline, a barber shop app with made-up sample data, in English, Arabic and Hebrew. Switch between customer, barber and owner at the top. Customers point at a numbered haircut, book for up to four people, join the walk-in queue and change a booking. Staff run chairs, calendar, clients, checkout, products and gift cards, revenue and expenses, messages, a waiting-room screen and shop settings.">`),
 }
 
 export default defineConfig(({ mode }) => mode === 'demo'

@@ -21,12 +21,12 @@
 5. An owner fills in only English: Arabic and Hebrew customers see English, not blanks.
 
 ## Tasks
-- [ ] 1. `shared/lang.ts` (`langs`, `say(x, key, lang)`), types, `upgrade(db)` in `server/db.ts`, Hebrew templates. Test: `tests/languages.test.ts`
-- [ ] 2. Cuts (`styles`), group booking (`guests`), standing bookings (`repeat`), day-off range (`until`). Test: `tests/booking-extras.test.ts`
-- [ ] 3. Products, sales, gift cards, expenses, report totals. Test: `tests/counter.test.ts`
-- [ ] 4. `src/lib/words.ts`, `src/lib/he.ts`, three-way picker. Test: every key has the same `{fields}` in all three
-- [ ] 5. `src/heads.tsx` (12 cuts, fade height, expressions), logo concepts, tokens, icons
-- [ ] 6. Customer screens
-- [ ] 7. Staff screens, waiting-room screen
+- [x] 1. `shared/lang.ts` (`langs`, `say(x, key, lang)`), types, `upgrade(db)` in `server/db.ts`, Hebrew templates. Test: `tests/languages.test.ts`
+- [x] 2. Cuts (`styles`), group booking (`guests`), standing bookings (`repeat`), day-off range (`until`). Test: `tests/booking-extras.test.ts`
+- [x] 3. Products, sales, gift cards, expenses, report totals. Test: `tests/counter.test.ts`
+- [x] 4. `src/lib/words.ts`, `src/lib/he.ts`, three-way picker. Test: every key has the same `{fields}` in all three
+- [x] 5. `src/heads.tsx` (12 cuts, fade height, expressions), logo concepts, tokens, icons
+- [x] 6. Customer screens
+- [x] 7. Staff screens, waiting-room screen
 - [ ] 8. Flows, axe and overflow in three languages; outside review; fixes
 - [ ] 9. Brand guide, banners, deck, project skill, README, demo

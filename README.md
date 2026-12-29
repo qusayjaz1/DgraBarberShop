@@ -1,24 +1,30 @@
 # Fadeline
 
-Booking, walk-in queue and shop management for a barber shop, in English and Arabic.
+Booking, walk-in queue and till for a barber shop. English by default, with Arabic and Hebrew one tap away.
 
 ## What is in it
 
 **Customers** (no account needed)
-- Pick services, a barber and a time, and get a ticket with a code
+- Point at a numbered haircut, choose how high the fade goes, then a barber and a time
+- Book for up to four people at once, one after another in the same chair
 - Join the walk-in queue from a phone and watch the place in line
-- Change, cancel or repeat a booking with the code and phone number
-- Waitlist for full days, loyalty card, reviews, calendar links
+- Move, cancel or repeat a booking with the code and phone number, alone or for the whole group
+- Waitlist for full days, loyalty card, reviews, calendar links, products on the shelf
 
 **Barbers**
 - Own chair, bookings, queue, calendar, clients and earnings, behind a PIN
-- Start, finish, take payment and tips, no-show, move, cancel, undo
-- Notes on what each client likes, and their past visits
+- The chosen haircut drawn on every booking
+- Start, finish, take payment and tips, sell products, take gift cards, no-show, move, cancel, undo
+- Standing appointments every 1 to 8 weeks, and time off over several days
+- Notes on what each client likes, past visits, and who has not been back in six weeks
 
 **Owner**
 - Every chair at once, the whole calendar, all clients
-- Revenue, tips and pay per barber, services that sell, busiest hours, CSV
-- Services, prices, team, hours, closures, reviews, photos, booking rules, message texts, QR poster
+- Revenue, tips, pay, expenses and what the shop keeps; takings by cash, card and transfer; busiest hours; CSV
+- Haircut wall, products and stock, gift cards, services, prices, team, hours, reviews, photos, message texts
+- A poster with a QR code for the mirror, and a waiting-room screen for a TV
+
+Not in it: online card payment, several branches, opening past midnight.
 
 ## Run it
 
@@ -57,5 +63,6 @@ For the phone line, point the Twilio number's voice webhook at `https://YOUR-SIT
 - `shared/` the rules: types, time, free slots, queue, reports
 - `server/` the API as one `Request` to `Response` function over a small store interface
 - `netlify/functions/` the API on Netlify and a reminder job every 10 minutes
-- `src/` the React app: `customer/`, `staff/`, `demo/`
+- `src/` the React app: `customer/`, `staff/`, `demo/`; texts in `src/lib/`, drawings in `src/heads.ts`, colours in `src/tokens.css`
 - `tests/` run against the same API with an in-memory store
+- `docs/brand-guidelines.md` the look and voice; `assets/` the logo and ready-made pictures for Instagram and Facebook

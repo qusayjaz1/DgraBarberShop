@@ -42,7 +42,7 @@ export function Home() {
 
       <section className="band"><div className="wrap">
         <h2>{t('team')}</h2>
-        <ul className="team">{c.barbers.map((b, k) => { const free = c.nextFree[b.id]; return (
+        <ul className="team" style={{ '--n': Math.min(4, Math.max(3, c.barbers.length)) } as React.CSSProperties}>{c.barbers.map((b, k) => { const free = c.nextFree[b.id]; return (
           <li key={b.id}><div className={`team-pic tint-${['pink', 'yellow', 'mint', 'sky'][k % 4]}`}>{b.photo ? <img src={b.photo} alt="" loading="lazy" /> : <span aria-hidden="true">{[...i.of(b)][0]}</span>}</div>
             <h3>{i.of(b)}</h3><p className="muted">{i.text(b, 'specialty')}</p>
             <p className="num">{free ? <>{t('nextFree')} <b>{dayName(free.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{hhmm(free.start)}</bdi></b></> : t('noFree')}</p>

@@ -570,7 +570,8 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       const id = newId(); await store.set('img/' + id, { type: m[1], data: m[3] }, null)
       return json({ url: '/api/img/' + id }, 201)
     }
-    const ownImage = (v: unknown) => { const s = typeof v === 'string' ? v : ''; return /^\/api\/img\/[a-z0-9]+$/.test(s) || (inlineImages && s.startsWith('data:image/')) ? s : '' }
+    /** Only pictures uploaded here, or the one already saved on this thing. */
+    const ownImage = (v: unknown, kept = '') => { const s = typeof v === 'string' ? v : ''; return s === kept || /^\/api\/img\/[a-z0-9]+$/.test(s) || (inlineImages && s.startsWith('data:image/')) ? s : '' }
     if (route === 'POST owner/photos') return json(await change(db => {
       const image = ownImage(body.image); check(image, 400, 'image'); check(db.photos.length < 40, 409, 'tooManyPhotos')
       const p = { id: newId(), image, barberId: str(body.barberId, 20), createdAt: clock().toISOString() }; db.photos.unshift(p); return p
@@ -598,7 +599,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       p.price = int(body.price, 0, 100000, p.price); p.cost = int(body.cost, 0, 100000, p.cost); p.lowAt = int(body.lowAt, 0, 1000, p.lowAt)
       // Added to what is there now, so a sale made while the form was open is not lost.
       p.stock = 'addStock' in body ? Math.max(0, p.stock + int(body.addStock, -100000, 100000, 0)) : int(body.stock, 0, 100000, p.stock)
-      if ('photo' in body) p.photo = ownImage(body.photo)
+      if ('photo' in body) p.photo = ownImage(body.photo, p.photo)
       if (typeof body.active === 'boolean') p.active = body.active
       return p
     }))
@@ -608,7 +609,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       if (!x) { check(id === 'new', 404, 'notFound'); check(str(body.name, 40), 400, 'name'); check(db.styles.length < 40, 409, 'tooManyPhotos'); db.styles.push(x = { id: newId(), name: '', nameAr: '', nameHe: '', art: 'fade', photo: '', serviceId: db.services[0].id, active: true } satisfies Style) }
       applyTexts(x, body, 'name', 40, true)
       if (arts.includes(body.art)) x.art = body.art
-      if ('photo' in body) x.photo = ownImage(body.photo)
+      if ('photo' in body) x.photo = ownImage(body.photo, x.photo)
       if ('serviceId' in body) x.serviceId = body.serviceId
       if (typeof body.active === 'boolean') x.active = body.active
       if ('position' in body) { const rest = db.styles.filter(y => y !== x); rest.splice(int(body.position, 0, rest.length, rest.length), 0, x); db.styles = rest }
@@ -633,7 +634,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
         let b = db.barbers.find(x => x.id === id)
         if (!b) { check(id === 'new', 404, 'notFound'); check(str(body.name, 40), 400, 'name'); db.barbers.push(b = { id: newId(), name: '', nameAr: '', nameHe: '', specialty: '', specialtyAr: '', specialtyHe: '', photo: '', active: true, commission: 50, hours: null, serviceIds: null, pinHash: '', pinVersion: 0 }) }
         applyTexts(b, body, 'name', 40, true); applyTexts(b, body, 'specialty', 60)
-        if ('photo' in body) b.photo = ownImage(body.photo)
+        if ('photo' in body) b.photo = ownImage(body.photo, b.photo)
         b.commission = int(body.commission, 0, 100, b.commission)
         if ('hours' in body) b.hours = cleanHours(body.hours)
         if ('serviceIds' in body) b.serviceIds = Array.isArray(body.serviceIds) ? body.serviceIds.filter((x: unknown) => db.services.some(s => s.id === x)) : null

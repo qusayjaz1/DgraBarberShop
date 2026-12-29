@@ -80,6 +80,16 @@ export async function sampleDatabase(now: Date, midday = false): Promise<Databas
     db.bookings = db.bookings.filter(b => !(b.date === today && b.barberId === 'b1' && b.start < start + 45 && b.end > start))
     db.bookings.push(make(today, start, 'b1', db.customers[0], [db.services[1]], { status: 'inChair', note: 'Mid fade' }))
   }
+  // A father and two sons tomorrow, one after another, and a client with the same time every week.
+  const clear = (date: string, barberId: string, start: number, end: number) => { db.bookings = db.bookings.filter(b => !(b.date === date && b.barberId === barberId && b.start < end && b.end > start)) }
+  const family = addDays(today, s.hours[weekday(addDays(today, 1))].closed ? 2 : 1), group = newId(), series = newId()
+  clear(family, 'b3', 1020, 1110)
+  for (const [i, name] of [[0, 'Majd Haddad'], [1, 'Adam'], [2, 'Laith']] as const) db.bookings.push(make(family, 1020 + i * 30, 'b3', db.customers[3], [db.services[0]], { name, group, source: 'online', cut: cutFor(db.styles[[3, 8, 2][i]]), ...(i ? { code: randomCode() } : {}) }))
+  for (let week = 0; week < 4; week++) {
+    const date = addDays(today, 2 + week * 7)
+    if (s.hours[weekday(date)].closed) continue
+    clear(date, 'b1', 600, 645); db.bookings.push(make(date, 600, 'b1', db.customers[9], [db.services[1]], { series, source: 'staff', cut: cutFor(db.styles[0]) }))
+  }
   for (let back = 60; back >= 0; back -= 4) db.expenses.push({ id: newId(), date: addDays(today, -back), amount: [180, 95, 240, 60][back / 4 % 4], label: ['Blades and foils', 'Towels', 'Clipper service', 'Coffee'][back / 4 % 4] })
   db.expenses.push({ id: newId(), date: addDays(today, -21), amount: 3200, label: 'Rent' })
   for (const [n, name, amount, left] of [[12, 'Rami', 150, 70], [5, 'Noam', 100, 100], [1, 'Hadi', 200, 200]] as const) db.giftCards.push({ id: newId(), code: randomCode(8), amount, balance: left, name, method: 'cash', date: addDays(today, -n), createdAt: addDays(today, -n) + 'T12:00:00Z' })
