@@ -31,7 +31,7 @@ export default function Staff() {
 }
 
 const nav: { page: Page; word: Word; icon: typeof Users; owner?: boolean; barber?: boolean }[] = [
-  { page: 'staff', word: 'today', icon: Scissors }, { page: 'staff-calendar', word: 'calendar', icon: CalendarDays }, { page: 'staff-clients', word: 'clients', icon: Users }, { page: 'staff-me', word: 'myDesk', icon: Clock3, barber: true }, { page: 'staff-weddings', word: 'weddings', icon: Gem }, { page: 'staff-counter', word: 'counter', icon: ShoppingBag }, { page: 'staff-money', word: 'money', icon: Banknote },
+  { page: 'staff', word: 'today', icon: Scissors }, { page: 'staff-calendar', word: 'calendar', icon: CalendarDays }, { page: 'staff-clients', word: 'clients', icon: Users }, { page: 'staff-me', word: 'myHours', icon: Clock3, barber: true }, { page: 'staff-weddings', word: 'weddings', icon: Gem }, { page: 'staff-counter', word: 'counter', icon: ShoppingBag }, { page: 'staff-money', word: 'money', icon: Banknote },
   { page: 'staff-messages', word: 'messages', icon: MessageSquare, owner: true }, { page: 'staff-shop', word: 'shop', icon: Store, owner: true },
 ]
 const screens: Partial<Record<Page, () => React.ReactNode>> = { staff: Today, 'staff-calendar': Calendar, 'staff-clients': Clients, 'staff-money': Money, 'staff-counter': Counter, 'staff-messages': Messages, 'staff-shop': Shop, 'staff-me': Me, 'staff-weddings': StaffWeddings }

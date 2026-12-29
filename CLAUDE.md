@@ -1,6 +1,6 @@
 # Fadeline
 
-Barber shop app: customer booking, walk-in queue, and the staff desk. `README.md` says what is in it and where things live.
+Many barber shops in one app: a finder, booking, walk-in queue, wedding requests, a desk for each shop and barber, and an admin. `README.md` says what is in it and where things live.
 
 - **Check a change:** `npm test`, `npm run typecheck`, `npm run build`. Rules in `shared/` and `server/` get a failing test first.
 - **Texts:** English, Arabic and Hebrew together. English and Arabic go in `src/lib/words.ts`, Hebrew in `src/lib/he.ts`, wording that follows a number in `src/lib/counts.ts`. A test fails when one is missing. English is the default.
@@ -9,5 +9,7 @@ Barber shop app: customer booking, walk-in queue, and the staff desk. `README.md
 - **Look:** `docs/brand-guidelines.md`. Colours come from `src/tokens.css`; screens use its second and third layer. Only a whole sheet of glass blurs; what sits on it is a plain fill. Never fade a parent of a glass sheet (`opacity`, `filter`): the frost inside it stops working.
 - **Money:** whole numbers in the shop's currency. A gift card is income on the day it is sold, not when it is used.
 - **Saved data:** a new field needs a default in `upgrade()` in `server/db.ts`, so an existing shop opens unchanged.
+- **Shops:** each one is its own `Database` under its own store key, with its own tokens. `server/platform.ts` alone knows there are several; `server/api.ts` never reads another shop. Link inside a shop with `Link` or `href()` from `src/lib/router.ts`, never a typed path.
+- **Working time:** ask `dayFor()` in `shared/slots.ts`, never `hours` alone. Every change that can take time away goes through `useAsk()`, so people already booked are never lost.
 - **Private things:** a barber sees only their own clients and never what a client spent. Anything customers receive goes through the public view functions in `server/api.ts`.
 - **Sample data** (`src/demo/`) and its PIN must never reach the production build.

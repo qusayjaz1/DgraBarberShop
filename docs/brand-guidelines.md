@@ -137,6 +137,8 @@ Pages mirror from right to left; phone numbers, codes and clocks do not. Message
 - **Photos**: real cuts from this shop, front light, plain wall. Ask the client first.
 - **Icons**: Lucide, one stroke width, always beside a word unless the meaning is universal.
 
+**The shop window.** In the list, every shop is a window: a small pole, then three faces from its team on pink, yellow and mint or sky. The pole turns while the shop is open and stands still and grey when it is closed. Fadeline is the name of the place; inside a shop, the shop's own name takes the logo's spot.
+
 ## 6. Shape and movement
 
 | Thing | Rule |

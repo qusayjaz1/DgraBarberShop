@@ -4,8 +4,9 @@ import type { ShopKind } from '../../shared/types.ts'
 import { api, setToken } from '../lib/api.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { go } from '../lib/router.ts'
-import { Button, Field, useRun } from '../ui.tsx'
+import { Button, CutPic, Field, MiniPole, useRun } from '../ui.tsx'
 
+const arts = ['quiff', 'curls', 'full']
 export const kinds: ShopKind[] = ['shop', 'solo', 'wedding']
 export function Join() {
   const { t, lang } = useI18n(), run = useRun(), form = useRef<HTMLFormElement>(null), [kind, setKind] = useState<ShopKind>('shop'), [f, setF] = useState({ name: '', area: '', owner: '', barber: '', phone: '', pin: '' }), [tried, setTried] = useState(false)
@@ -18,7 +19,8 @@ export function Join() {
   }
   return (
     <div className="wrap queue-join page">
-      <div className="join-say"><h1>{t('joinTitle')}</h1><ul className="join-points">{(['joinPoint1', 'joinPoint2', 'joinPoint3', 'joinPoint4'] as const).map(k => <li key={k}><Check size={20} aria-hidden="true" />{t(k)}</li>)}</ul></div>
+      <div className="join-say"><h1>{t('joinTitle')}</h1><ul className="join-points">{(['joinPoint1', 'joinPoint2', 'joinPoint3', 'joinPoint4'] as const).map(k => <li key={k}><Check size={20} aria-hidden="true" />{t(k)}</li>)}</ul>
+        <div className="join-window" aria-hidden="true"><small>{t('shopWindow')}</small><span className="front-window"><MiniPole on={!!f.name.trim()} />{(['pink', 'yellow', 'mint'] as const).map((c, k) => <span key={c} className={`front-pane tint-${c}`}>{k === 0 && barber.trim() ? <b>{[...barber.trim()][0]}</b> : <CutPic cut={{ art: arts[k] }} />}</span>)}</span><span className="front-name"><b><bdi>{f.name.trim() || t('yourShop')}</bdi></b></span><span className="muted"><bdi>{f.area.trim() || t('areaLabel')}</bdi></span></div></div>
       <form ref={form} className="stack" noValidate onSubmit={e => { e.preventDefault(); send() }}>
         <fieldset><legend>{t('whatAreYou')}</legend><div className="choices">{kinds.map(k => <button key={k} type="button" className="choice" aria-pressed={kind === k} onClick={() => setKind(k)}><span className="tick">{kind === k && <Check size={16} />}</span><span className="grow"><b>{t(`kind_${k}`)}</b><small className="muted">{t(`kindHint_${k}`)}</small></span></button>)}</div></fieldset>
         <Field label={t(alone ? 'pageName' : 'shopName')} {...field('name')} dir="auto" maxLength={40} error={tried && bad.name ? t('e_name') : ''} />

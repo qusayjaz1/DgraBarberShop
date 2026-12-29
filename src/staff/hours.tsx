@@ -24,7 +24,7 @@ export function useAsk() {
     }
     return once()
   }
-  const people = (list: AffectedBooking[]) => <ul className="rows affected">{list.map(b => <li key={b.id}><span className="num">{i.date(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{hhmm(b.start)}</bdi></span><b><bdi>{b.name}</bdi></b><small className="muted">{i.of(s.barbers.find(x => x.id === b.barberId))}</small></li>)}</ul>
+  const people = (list: AffectedBooking[]) => <ul className="rows affected" tabIndex={0}>{list.map(b => <li key={b.id}><span className="num">{i.date(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{hhmm(b.start)}</bdi></span><b><bdi>{b.name}</bdi></b><small className="muted">{i.of(s.barbers.find(x => x.id === b.barberId))}</small></li>)}</ul>
   const pick = (then: Then) => run(() => ask!.go(then)), others = s.barbers.filter(b => b.active).length > 1
   const sheet = ask ? <Sheet title={t('affectedTitle', { n: ask.list.length })} onClose={() => setAsk(null)}><p>{t('affectedText')}</p>{people(ask.list)}
     <div className="choices">
@@ -44,9 +44,9 @@ function DayTimes({ h, name, onChange }: { h: DayHours; name: string; onChange: 
     {h.rest ? <span className="row nowrap rest"><Coffee size={17} aria-hidden="true" /><Time label={`${name} ${t('breakFrom')}`} value={h.rest.start} onChange={start => onChange({ rest: { ...h.rest!, start } })} /><span aria-hidden="true">–</span><Time label={`${name} ${t('breakTo')}`} value={h.rest.end} onChange={end => onChange({ rest: { ...h.rest!, end } })} /><button type="button" className="icon-btn" aria-label={`${t('remove')}: ${name} ${t('breakWord')}`} onClick={() => onChange({ rest: null })}><X size={18} /></button></span>
       : <button type="button" className="text-btn add-rest" onClick={() => onChange({ rest: { start: Math.max(h.open, mid - 30), end: Math.min(h.close, mid) } })}>{t('addBreak')}</button>}</div>
 }
-function Week({ value, onChange }: { value: DayHours[]; onChange: (h: DayHours[]) => void }) {
+function Week({ value, shop, onChange }: { value: DayHours[]; shop?: boolean; onChange: (h: DayHours[]) => void }) {
   const i = useI18n(), { t } = i, set = (k: number, v: Partial<DayHours>) => onChange(value.map((h, n) => n === k ? { ...h, ...v } : h)), name = (k: number) => i.date(`2026-02-0${k + 1}`, { weekday: 'long' }), copy = () => { const from = value.find(h => !h.closed); if (from) onChange(value.map(h => h.closed ? h : { ...from })) }
-  return <div className="week-form">{value.map((h, k) => <div key={k}><Toggle label={name(k)} on={!h.closed} onChange={v => set(k, { closed: !v })} />{h.closed ? <span className="muted">{t('dayOff')}</span> : <DayTimes h={h} name={name(k)} onChange={v => set(k, v)} />}</div>)}<button type="button" className="text-btn" onClick={copy}>{t('sameEveryDay')}</button></div>
+  return <div className="week-form">{value.map((h, k) => <div key={k}><Toggle label={name(k)} on={!h.closed} onChange={v => set(k, { closed: !v })} />{h.closed ? <span className="muted">{t(shop ? 'closed' : 'dayOff')}</span> : <DayTimes h={h} name={name(k)} onChange={v => set(k, v)} />}</div>)}<button type="button" className="text-btn" onClick={copy}>{t('sameEveryDay')}</button></div>
 }
 
 /** The owner picks the whole shop or one chair; a barber sees their own. */
@@ -69,7 +69,7 @@ function Editor({ b, locked }: { b: StaffBarber | null; locked: boolean }) {
     <div className="hours-cols">
       {!locked && <section className="stack"><h2>{t('weekHours')}</h2>
         {b && <Toggle label={t('ownHours')} on={!!f.hours} onChange={v => setF({ ...f, hours: v ? s.settings.hours.map(h => ({ ...h })) : null, otherWeek: null, otherFrom: '' })} />}
-        {f.hours ? <Week value={f.hours} onChange={hours => setF({ ...f, hours })} /> : <p className="muted">{t('sameAsShop')}</p>}
+        {f.hours ? <Week shop={!b} value={f.hours} onChange={hours => setF({ ...f, hours })} /> : <><p className="muted">{t('sameAsShop')}</p><dl className="hours">{s.settings.hours.map((h, k) => <div key={k}><dt>{i.date(`2026-02-0${k + 1}`, { weekday: 'long' })}</dt><dd className="num">{h.closed ? t('closed') : <bdi>{hhmm(h.open)}–{hhmm(h.close)}</bdi>}</dd></div>)}</dl></>}
         {b && f.hours && <><Toggle label={t('otherWeek')} on={!!f.otherWeek} onChange={v => setF({ ...f, otherWeek: v ? f.hours!.map(h => ({ ...h })) : null, otherFrom: v ? addDays(sunday, 7) : '' })} />
           {f.otherWeek && <><Select label={t('otherStarts')} value={inOther ? 'this' : 'next'} onChange={v => setF({ ...f, otherFrom: v === 'this' ? sunday : addDays(sunday, 7) })} options={[{ value: 'this', label: t('thisWeek') }, { value: 'next', label: t('nextWeek') }]} /><Week value={f.otherWeek} onChange={otherWeek => setF({ ...f, otherWeek })} /></>}</>}
         <div className="row"><Button busy={run.busy} disabled={!dirty} onClick={() => void send(b ? f : { hours: f.hours })}>{t('saveHours')}</Button>{dirty && <Button kind="quiet" onClick={() => setF(start)}>{t('undo')}</Button>}</div></section>}
@@ -83,18 +83,19 @@ function Editor({ b, locked }: { b: StaffBarber | null; locked: boolean }) {
   )
 }
 
-/** A month to tap on. Every day shows whether the chair is open, and what makes it different from the usual week. */
+/** Five weeks to tap on. Every day shows whether the chair is open, and what makes it different from the usual week. */
 function Month({ b, onSave, busy }: { b: StaffBarber | null; onSave: (dates: DateHours[]) => Promise<boolean>; busy: boolean }) {
-  const i = useI18n(), { t } = i, { s } = useStaff(), [at, setAt] = useState(s.today.slice(0, 7)), [day, setDay] = useState(''), dates = b ? b.dates : s.settings.dates
-  const first = at + '-01', days = new Date(Date.UTC(Number(at.slice(0, 4)), Number(at.slice(5)), 0)).getUTCDate(), turn = (n: number) => { const d = new Date(Date.UTC(Number(at.slice(0, 4)), Number(at.slice(5)) - 1 + n, 1)); setAt(d.toISOString().slice(0, 7)) }
+  const i = useI18n(), { t } = i, { s } = useStaff(), [at, setAt] = useState(0), [day, setDay] = useState(''), dates = b ? b.dates : s.settings.dates
+  // Five weeks from this one, not a calendar month: on the 29th a month is mostly days that are gone.
+  const first = addDays(s.today, at * 35 - weekday(s.today)), days = Array.from({ length: 35 }, (_, k) => addDays(first, k)), short = (d: string) => i.date(d, { day: 'numeric', month: 'short' })
   const open = (d: string) => { if (b) return dayFor(s, b, d); const h = s.settings.dates.find(x => x.date === d) ?? s.settings.hours[weekday(d)]; return h.closed ? null : { start: h.open, end: h.close, rest: h.rest ?? null } }
   return (
-    <section className="stack"><div className="row between"><h2>{t('singleDays')}</h2><div className="row nowrap month-turn"><button type="button" className="icon-btn" aria-label={t('back')} disabled={at <= s.today.slice(0, 7)} onClick={() => turn(-1)}><ChevronLeft className="flip" /></button><b role="status">{i.date(first, { month: 'long', year: 'numeric' })}</b><button type="button" className="icon-btn" aria-label={t('next')} onClick={() => turn(1)}><ChevronRight className="flip" /></button></div></div>
+    <section className="stack"><div className="row between"><h2>{t('singleDays')}</h2><div className="row nowrap month-turn"><button type="button" className="icon-btn" aria-label={t('back')} disabled={!at} onClick={() => setAt(at - 1)}><ChevronLeft className="flip" /></button><b role="status">{short(first)} – {short(days[34])}</b><button type="button" className="icon-btn" aria-label={t('next')} disabled={at >= 9} onClick={() => setAt(at + 1)}><ChevronRight className="flip" /></button></div></div>
       <p className="muted">{t('singleDaysHint')}</p>
       <div className="month">{Array.from({ length: 7 }, (_, k) => <span key={k} className="month-head" aria-hidden="true">{i.date(`2026-02-0${k + 1}`, { weekday: 'short' })}</span>)}
-        {Array.from({ length: days }, (_, k) => `${at}-${String(k + 1).padStart(2, '0')}`).map((d, k) => { const h = open(d), own = dates.some(x => x.date === d), away = s.blocks.some(x => x.date === d && x.end - x.start >= 1200 && (!x.barberId || x.barberId === b?.id)), n = s.bookings.filter(x => x.date === d && x.status === 'booked' && (!b || x.barberId === b.id)).length, isOff = !h || away; return (
-          <button key={d} type="button" style={k ? undefined : { gridColumnStart: weekday(d) + 1 }} disabled={d < s.today} className={`${isOff ? 'off' : ''} ${own ? 'own' : ''} ${d === s.today ? 'is-today' : ''}`} onClick={() => setDay(d)} aria-label={`${i.date(d)}${t('comma')}${isOff ? t('dayOff') : `${hhmm(h!.start)}–${hhmm(h!.end)}`}${n ? t('comma') + t('nBookings', { n }) : ''}`}>
-            <b className="num">{k + 1}</b><small className="num">{isOff ? t('offShort') : own ? hhmm(h!.start) : ''}</small>{n > 0 && <em className="num">{n}</em>}</button>
+        {days.map(d => { const h = open(d), own = dates.some(x => x.date === d), away = s.blocks.some(x => x.date === d && x.end - x.start >= 1200 && (!x.barberId || x.barberId === b?.id)), n = s.bookings.filter(x => x.date === d && x.status === 'booked' && (!b || x.barberId === b.id)).length, isOff = !h || away; return (
+          <button key={d} type="button" disabled={d < s.today} className={`${isOff ? 'off' : ''} ${own ? 'own' : ''} ${d === s.today ? 'is-today' : ''}`} onClick={() => setDay(d)} aria-label={`${i.date(d)}${t('comma')}${isOff ? t('dayOff') : `${hhmm(h!.start)}–${hhmm(h!.end)}`}${n ? t('comma') + t('nBookings', { n }) : ''}`}>
+            <b className="num">{Number(d.slice(8))}</b>{n > 0 ? <em className="num">{n}</em> : <small className="num">{isOff ? t('offShort') : own ? hhmm(h!.start) : d.endsWith('-01') ? i.date(d, { month: 'short' }) : ''}</small>}</button>
         ) })}</div>
       {day && <DaySheet key={day} day={day} now={dates.find(x => x.date === day)} usual={open(day)} busy={busy} onClose={() => setDay('')} onSave={async v => { if (await onSave([...dates.filter(x => x.date !== day), ...(v ? [v] : [])])) setDay('') }} />}
     </section>
