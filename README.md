@@ -1,39 +1,59 @@
-# BOOK A BARBER — GitHub + Netlify Ready
+# Fadeline
 
-This edition is designed to be uploaded directly to GitHub and deployed by Netlify.
+Booking, walk-in queue and shop management for a barber shop, in English and Arabic.
 
-## What is included
-- Customer booking with live available slots
-- Service + barber selection
-- Change/cancel reservation with phone + booking code
-- Admin dashboard (default PIN `1234`)
-- Block/close any time during the day, for one barber or all barbers
-- Prevent double bookings
-- Automatic confirmation message support
-- Send one customer a custom message
-- Send all booked customers for a date a custom morning/update message
-- Optional Twilio SMS and phone "Press 1 to receive booking link" support
-- Persistent data using Netlify Blobs — no MySQL and no Maven
-- Netlify routing already configured
+## What is in it
 
-## Deploy from GitHub
-1. Create/open your GitHub repository.
-2. Upload **the contents of this folder** to the repository root. Do not upload the ZIP as one file.
-3. In Netlify choose **Add new project / Import an existing project** and select the GitHub repo.
-4. Netlify reads `netlify.toml`; keep the detected settings and deploy.
-5. Open the generated Netlify URL.
+**Customers** (no account needed)
+- Pick services, a barber and a time, and get a ticket with a code
+- Join the walk-in queue from a phone and watch the place in line
+- Change, cancel or repeat a booking with the code and phone number
+- Waitlist for full days, loyalty card, reviews, calendar links
 
-## First login
-Admin PIN: `1234`
+**Barbers**
+- Own chair, bookings, queue, calendar, clients and earnings, behind a PIN
+- Start, finish, take payment and tips, no-show, move, cancel, undo
+- Notes on what each client likes, and their past visits
 
-## Real SMS / call automation (optional)
-In Netlify Project configuration > Environment variables add:
-- `TWILIO_ACCOUNT_SID`
-- `TWILIO_AUTH_TOKEN`
-- `TWILIO_FROM_NUMBER`
+**Owner**
+- Every chair at once, the whole calendar, all clients
+- Revenue, tips and pay per barber, services that sell, busiest hours, CSV
+- Services, prices, team, hours, closures, reviews, photos, booking rules, message texts, QR poster
 
-Then in the Admin dashboard set your Booking URL to your final Netlify/custom domain.
-For incoming calls, configure your Twilio number voice webhook to:
-`https://YOUR-DOMAIN/twilio/voice`
+## Run it
 
-Without Twilio variables the site still works; messages are recorded as simulated instead of actually sent.
+```bash
+npm install
+npm run dev
+```
+
+The first start fills `.data/dev.json` with made-up sample data. The PIN for everyone in that sample shop is `123456`. Delete the file to start over, or use `EMPTY=1 npm run dev` (with no file there) for a brand-new shop.
+
+```bash
+npm test             # rules and API
+npm run build        # production, in dist/
+npm run build:demo   # one HTML file that runs entirely in the browser, in dist-demo/
+```
+
+## Put it online (Netlify)
+
+Connect the repository. `netlify.toml` has the build settings, and data is stored in Netlify Blobs, so there is no database to set up. Bookings, services and settings from the earlier version of this app are imported on the first visit.
+
+**Open `/staff` right after the first deploy and set the owner PIN.** Until then, whoever opens it first sets it. To close that gap, add a `SETUP_CODE` environment variable before deploying; the page then asks for it.
+
+| Variable | Needed | What for |
+| --- | --- | --- |
+| `SETUP_CODE` | Recommended | Asked once, when the owner PIN is created |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | No | Sends confirmations and reminders as text messages, and answers calls with a booking link |
+
+Without Twilio nothing is sent automatically. Each message is prepared with a WhatsApp button instead.
+
+For the phone line, point the Twilio number's voice webhook at `https://YOUR-SITE/twilio/voice`.
+
+## How it is built
+
+- `shared/` the rules: types, time, free slots, queue, reports
+- `server/` the API as one `Request` to `Response` function over a small store interface
+- `netlify/functions/` the API on Netlify and a reminder job every 10 minutes
+- `src/` the React app: `customer/`, `staff/`, `demo/`
+- `tests/` run against the same API with an in-memory store

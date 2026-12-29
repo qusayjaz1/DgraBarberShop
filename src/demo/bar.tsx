@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useI18n } from '../lib/i18n.tsx'
 import { setToken } from '../lib/api.ts'
 import { go, usePage } from '../lib/router.ts'
@@ -14,5 +14,6 @@ export default function DemoBar() {
     if (r === 'customer') { go('home'); return }
     setToken(''); await demoSignIn(r); setWho(r); signedIn(); go('staff')
   }
+  useEffect(() => { if (page.startsWith('staff')) void demoSignIn('owner').then(signedIn) }, []) // a reload starts a fresh demo
   return <div className="demo-bar"><span>{t('demoNote')}</span><Segments label={t('demoNote')} value={role} onChange={r => void pick(r)} options={[{ value: 'customer', label: t('customer') }, { value: 'b1', label: t('barber') }, { value: 'owner', label: t('owner') }]} /></div>
 }
