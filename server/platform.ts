@@ -53,7 +53,7 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     const live = e.status === 'live'
     // A shop nobody has approved must not send texts someone else pays for.
     return createApi({
-      store: cornerOf(store, e.id), shared: store, sms: live ? sms : { ...sms, on: false, send: async () => false }, now: clock, inlineImages, live, base, shops: dir.shops.filter(s => s.status === 'live').length,
+      store: cornerOf(store, e.id), shared: store, sms: live ? sms : { ...sms, on: false, send: async () => false }, now: clock, inlineImages, live, needsOwner: e.id === FIRST, base, shops: dir.shops.filter(s => s.status === 'live').length,
       setupCode: e.invite || (e.id === FIRST ? setupCode : randomCode(24)), textsPerDay: e.id === FIRST ? undefined : TEXTS_PER_SHOP,
     })
   }

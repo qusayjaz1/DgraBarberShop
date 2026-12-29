@@ -27,6 +27,16 @@ describe('the first shop', () => {
     expect(list.map((x: any) => x.id)).toEqual(['main'])
     expect((await p.call('GET', 's/main/config')).body.settings.shopName).toBe('Fadeline')
   })
+  test('takes no bookings until somebody owns it, because its first barbers are only examples', async () => {
+    const p = platform({ setupCode: 'open-sesame' }), person = { name: 'Sami', phone: '0591234567', serviceIds: ['svc1'] }
+    expect((await p.call('GET', 'config')).body).toMatchObject({ live: false, needsSetup: true })
+    expect(await p.book('main')).toMatchObject({ status: 403, body: { error: 'notLive' } })
+    expect((await p.call('POST', 'queue', person)).body.error).toBe('notLive')
+    expect((await p.call('POST', 'waitlist', { ...person, date: TOMORROW, barberId: 'any' })).body.error).toBe('notLive')
+    await p.call('POST', 'auth/setup', { pin: '482913', setupCode: 'open-sesame' })
+    expect((await p.call('GET', 'config')).body).toMatchObject({ live: true, needsSetup: false })
+    expect((await p.book('main')).status).toBe(201)
+  })
 })
 
 describe('opening a shop', () => {

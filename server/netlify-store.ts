@@ -13,6 +13,7 @@ export function netlifyStore(): Store {
       return r ? { value: r.data as T, etag: r.etag ?? '' } : null
     },
     async set(key, value, etag) {
+      if (etag === '') throw new Error(`No version tag for ${key}`) // an empty tag would write over somebody else's booking without asking
       const r = await main.setJSON(key, value, etag === null ? { onlyIfNew: true } : { onlyIfMatch: etag })
       return r.modified
     },

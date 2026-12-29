@@ -18,6 +18,8 @@ export interface ApiOptions { store: Store; sms: Sms; now?: () => Date; setupCod
   base?: string
   /** False while the shop waits for approval or is paused: customers can look, not book. */
   live?: boolean
+  /** It starts out with example barbers, so nobody can book it before an owner has set a PIN. */
+  needsOwner?: boolean
   /** How many shops can be booked here, so a page knows whether there is a list to go back to. */
   shops?: number
   /** How many texts a day the staff may send, when several shops share one phone account. */
@@ -85,7 +87,7 @@ function applySettings(s: Settings, v: Record<string, unknown>) {
   }
 }
 
-export function createApi({ store, sms, now: clock = () => new Date(), setupCode, inlineImages, base = '', live = true, shops = 1, textsPerDay, shared = store }: ApiOptions) {
+export function createApi({ store, sms, now: clock = () => new Date(), setupCode, inlineImages, base = '', live = true, needsOwner = false, shops = 1, textsPerDay, shared = store }: ApiOptions) {
   const site = (url: URL) => url.origin + base, pictures = `/api${base}/img/`
   const at = (db: Database): Moment => shopNow(clock(), db.settings.timezone)
 
@@ -228,7 +230,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
         reviews: shown.slice(-12).reverse().map(({ id, name, barberId, rating, text, createdAt }) => ({ id, name, barberId, rating, text, createdAt })),
         rating: rated(shown),
         nextFree: Object.fromEntries(db.barbers.filter(b => b.active).map(b => [b.id, nextFree(db, b, now)])),
-        photos: db.photos, queue: queueSummary(db, now), today: now.date, now: now.minute, needsSetup: !db.ownerPinHash, smsOn: sms.on, live, shops, packages: db.packages.filter(p => p.active),
+        photos: db.photos, queue: queueSummary(db, now), today: now.date, now: now.minute, needsSetup: !db.ownerPinHash, smsOn: sms.on, live: live && (!needsOwner || !!db.ownerPinHash), shops, packages: db.packages.filter(p => p.active),
         ratings: Object.fromEntries(db.barbers.filter(b => b.active).map(b => [b.id, rated(shown.filter(r => r.barberId === b.id))])),
       } satisfies PublicConfig)
     }
@@ -239,7 +241,7 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
       check(isDate(date), 400, 'time')
       return json(daySlots(db, { date, serviceIds, barberId, now, length }))
     }
-    if (!live && ['POST bookings', 'POST queue', 'POST waitlist', 'POST weddings', 'POST my/move'].includes(route)) throw new HttpError(403, 'notLive')
+    if (['POST bookings', 'POST queue', 'POST waitlist', 'POST weddings', 'POST my/move'].includes(route)) check(live && (!needsOwner || !!(await loadDatabase(store)).db.ownerPinHash), 403, 'notLive')
     if (route === 'POST weddings') {
       await limit(req, 'write', 40, 3600e3)
       return json(await transact(store, db => {

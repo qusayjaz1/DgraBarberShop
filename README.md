@@ -56,7 +56,7 @@ npm run build:demo   # one HTML file that runs entirely in the browser, in dist-
 
 Connect the repository. `netlify.toml` has the build settings, and data is stored in Netlify Blobs, so there is no database to set up. Bookings, services and settings from the earlier version of this app are imported on the first visit.
 
-**Open `/staff` right after the first deploy and set the owner PIN.** Then open `/admin` and set the admin PIN: it needs the owner of the first shop signed in on that browser, or the setup code. Until then, whoever opens `/staff` first sets the owner PIN. To close that gap, add a `SETUP_CODE` environment variable before deploying; the page then asks for it.
+**Open `/staff` right after the first deploy and set the owner PIN.** Then open `/admin` and set the admin PIN: it needs the owner of the first shop signed in on that browser, or the setup code. Until then, whoever opens `/staff` first sets the owner PIN. The site takes no bookings before that, because a new shop starts with example barbers: change the team, prices, hours, phone and address under Shop before you share the link. To close that gap, add a `SETUP_CODE` environment variable before deploying; the page then asks for it.
 
 | Variable | Needed | What for |
 | --- | --- | --- |
