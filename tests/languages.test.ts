@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest'
 import type { Database } from '../shared/types.ts'
 import { say } from '../shared/lang.ts'
 import { formatDate } from '../shared/time.ts'
+import { he } from '../src/lib/he.ts'
+import { words } from '../src/lib/words.ts'
 import { MemoryStore } from '../server/store.ts'
 import { freshDatabase, loadDatabase } from '../server/db.ts'
 import { setup, TOMORROW } from './helpers.ts'
@@ -42,4 +44,16 @@ describe('three languages', () => {
     const s = setup(); await s.store.set('db', old satisfies Database, null)
     expect((await s.call('GET', 'config')).status).toBe(200); expect((await s.book()).status).toBe(201)
   })
+})
+
+test('every text exists in all three languages and keeps its fill-ins', () => {
+  const fields = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join()
+  for (const [key, [en, ar]] of Object.entries(words)) {
+    const hebrew = he[key as keyof typeof words]
+    for (const [name, text] of [['ar', ar], ['he', hebrew]] as const) {
+      expect(text?.trim(), `${key} in ${name}`).toBeTruthy(); expect(fields(text), `${key} in ${name}`).toBe(fields(en))
+    }
+    if (/[a-z]{3}/i.test(en) && key !== 'whatsapp') { expect(ar, key).toMatch(/[\u0600-\u06ff]/); expect(hebrew, key).toMatch(/[\u0590-\u05ff]/) }
+    for (const text of [en, ar, hebrew]) expect(text, key).not.toMatch(/!|—/)
+  }
 })

@@ -1,30 +1,42 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, CalendarPlus, Check, Download } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, Check, Download, UserPlus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CustomerBooking } from '../../shared/types.ts'
+import type { CustomerBooking, FadeHeight } from '../../shared/types.ts'
 import { hhmm } from '../../shared/time.ts'
-import { FadeHead, type Fade } from '../fade-head.tsx'
+import { canFade, tileOf } from '../heads.ts'
 import { api } from '../lib/api.ts'
 import { remembered, tickets, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
 import { go, handoff } from '../lib/router.ts'
-import { Area, Button, ease, Face, Field, useRun } from '../ui.tsx'
+import { Area, Button, CutPic, ease, Face, Field, Select, useRun } from '../ui.tsx'
 import { TicketCard, TimePicker } from './parts.tsx'
 
+interface Guest { key: number; name: string; serviceId: string }
+
 export function Book() {
-  const i = useI18n(), { t } = i, { config: c, refresh } = useShop(), run = useRun(), top = useRef<HTMLHeadingElement>(null)
-  const start = useMemo(() => handoff, [])
+  const i = useI18n(), { t } = i, { config: c, refresh } = useShop(), run = useRun(), top = useRef<HTMLHeadingElement>(null), money = (n: number) => i.money(n, c.settings.currency)
+  const start = useMemo(() => handoff, []), known = (id?: string) => c.services.some(s => s.id === id)
   const [step, setStep] = useState(0), [dir, setDir] = useState(1)
-  const [serviceIds, setServices] = useState<string[]>(() => (start.serviceIds ?? (start.serviceId ? [start.serviceId] : [])).filter(id => c.services.some(s => s.id === id)))
-  const [barberId, setBarber] = useState(() => start.barberId && c.barbers.some(b => b.id === start.barberId) ? start.barberId : ''), [fade, setFade] = useState<Fade | ''>(start.fade ?? '')
+  const [styleId, setStyle] = useState(() => c.styles.some(x => x.id === start.styleId) ? start.styleId! : ''), [fade, setFade] = useState<FadeHeight | ''>(start.fade ?? '')
+  const [serviceIds, setServices] = useState<string[]>(() => (start.serviceIds ?? [start.serviceId ?? c.styles.find(x => x.id === start.styleId)?.serviceId ?? '']).filter(known))
+  const [guests, setGuests] = useState<Guest[]>([]), key = useRef(0)
+  const [barberId, setBarber] = useState(() => start.barberId && c.barbers.some(b => b.id === start.barberId) ? start.barberId : '')
   const [when, setWhen] = useState<{ date: string; start: number | null }>({ date: '', start: null })
   const [name, setName] = useState(remembered.get('name')), [phone, setPhone] = useState(remembered.get('phone')), [note, setNote] = useState(''), [tried, setTried] = useState(false)
-  const [done, setDone] = useState<CustomerBooking['booking'] | null>(null)
+  const [done, setDone] = useState<CustomerBooking | null>(null)
 
-  const items = serviceIds.map(id => c.services.find(s => s.id === id)!).filter(Boolean), price = items.reduce((n, x) => n + x.price, 0), length = items.reduce((n, x) => n + x.duration, 0)
-  const able = c.barbers.filter(b => !b.serviceIds || serviceIds.every(s => b.serviceIds!.includes(s))), barber = c.barbers.find(b => b.id === barberId)
-  const ready = [items.length > 0, !!barberId && (barberId === 'any' || able.some(b => b.id === barberId)), when.start !== null, true][step]
+  const cut = c.styles.find(x => x.id === styleId), service = (id: string) => c.services.find(s => s.id === id)!
+  const mine = serviceIds.map(service).filter(Boolean), items = [...mine, ...guests.map(g => service(g.serviceId))], all = [...new Set(items.map(x => x.id))]
+  const price = items.reduce((n, x) => n + x.price, 0), length = items.reduce((n, x) => n + x.duration, 0)
+  const able = c.barbers.filter(b => !b.serviceIds || all.every(s => b.serviceIds!.includes(s))), barber = c.barbers.find(b => b.id === barberId)
+  const named = guests.every(g => g.name.trim())
+  const ready = [mine.length > 0, !!barberId && (barberId === 'any' || able.some(b => b.id === barberId)), when.start !== null, true][step]
   const move = (to: number) => { setDir(to > step ? 1 : -1); setStep(to) }
+  const forward = () => { if (step === 0 && !named) { setTried(true); return } setTried(false); move(step === 0 && start.barberId === barberId && able.some(b => b.id === barberId) ? 2 : step + 1) }
+  const point = (id: string) => {
+    const from = cut?.serviceId, to = id === styleId ? undefined : c.styles.find(x => x.id === id)!
+    setStyle(to ? id : ''); setServices(l => [...(to ? [to.serviceId] : []), ...l.filter(x => x !== from && x !== to?.serviceId)])
+  }
   const first = useRef(true)
   useEffect(() => { if (first.current) { first.current = false; return } top.current?.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: 'smooth' }) }, [step, done])
 
@@ -33,32 +45,40 @@ export function Book() {
     if (!name.trim() || phone.replace(/\D/g, '').length < 9) return
     void run(async () => {
       try {
-        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds, barberId, ...when, lang: i.lang, note: [fade && t(fade), note.trim()].filter(Boolean).join('. ') })
-        tickets.add({ code: r.booking.code, phone }); remembered.set('name', name); remembered.set('phone', phone); setDone(r.booking); void refresh()
+        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds, styleId, fade: cut && canFade(cut.art) ? fade : '', guests: guests.map(g => ({ name: g.name, serviceIds: [g.serviceId] })), barberId, ...when, lang: i.lang, note })
+        tickets.add({ code: r.booking.code, phone }); remembered.set('name', name); remembered.set('phone', phone); setDone(r); void refresh()
       } catch (e) { if ((e as Error).message === 'taken') { setWhen(w => ({ ...w, start: null })); move(2) } throw e }
     })
   }
-  if (done) return <Booked booking={done} heading={top} />
+  if (done) return <Booked data={done} heading={top} />
 
   const titles = ['step1', 'step2', 'step3', 'step4'] as const
   return (
     <div className="wrap booking">
       <div className="booking-main">
         <div className="steps" role="img" aria-label={t('stepOf', { n: step + 1 })}>{titles.map((k, n) => <i key={k} className={n <= step ? 'on' : ''} />)}</div>
-        <div className="booking-head">{step > 0 && <button type="button" className="icon-btn" aria-label={t('back')} onClick={() => move(step - 1)}><ArrowLeft size={20} className="flip" /></button>}<h1 ref={top} tabIndex={-1}>{t(titles[step])}</h1></div>
+        <div className="booking-head">{step > 0 && <button type="button" className="icon-btn" aria-label={t('back')} onClick={() => move(step - 1)}><ArrowLeft size={22} className="flip" /></button>}<h1 ref={top} tabIndex={-1}>{t(titles[step])}</h1></div>
         <AnimatePresence mode="wait" initial={false} custom={dir}>
           <motion.div key={step} initial={{ opacity: 0, x: dir * (i.rtl ? -28 : 28) }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: dir * (i.rtl ? 28 : -28) }} transition={{ duration: .22, ease }}>
-            {step === 0 && <>
-              <p className="muted">{t('step1hint')}</p>
-              <ul className="choices">{c.services.map(s => { const on = serviceIds.includes(s.id); return <li key={s.id}><button type="button" className="choice" aria-pressed={on} onClick={() => setServices(l => on ? l.filter(x => x !== s.id) : [...l, s.id])}><span className="tick">{on && <Check size={16} />}</span><span className="grow"><b>{i.of(s)}</b><small className="muted num">{t('min', { n: s.duration })}</small></span><strong className="num">{i.money(s.price, c.settings.currency)}</strong></button></li> })}</ul>
-              <h2 className="sub">{t('fadeQ')}</h2>
-              <div className="fades">{(['low', 'mid', 'high'] as const).map(f => <button key={f} type="button" aria-pressed={fade === f} onClick={() => setFade(fade === f ? '' : f)}><FadeHead fade={f} strokes={1700} label="" /><span>{t(f)}</span></button>)}</div>
-            </>}
+            {step === 0 && <div className="stack wide-gap">
+              {c.styles.length > 0 && <section><p className="muted">{t('step1hint')}</p>
+                <div className="wall">{c.styles.map((x, k) => <button key={x.id} type="button" className="tile" aria-pressed={x.id === styleId} style={{ background: tileOf(x.art) }} onClick={() => point(x.id)}><b className="tile-no num">{k + 1}</b>{x.id === styleId && <span className="tile-tick"><Check size={18} /></span>}<CutPic cut={x} fade={x.id === styleId ? fade : ''} /><span className="tile-name"><span>{i.of(x)}</span></span></button>)}</div></section>}
+              {cut && !cut.photo && canFade(cut.art) && <section><h2 className="sub">{t('fadeQ')}</h2>
+                <div className="fades">{(['', 'low', 'mid', 'high'] as const).map(f => <button key={f} type="button" aria-pressed={fade === f} onClick={() => setFade(f)}><span className="fade-pic" style={{ background: tileOf(cut.art) }}><CutPic cut={cut} fade={f} /></span><span>{t(f || 'fadeAny')}</span></button>)}</div></section>}
+              <section><h2 className="sub">{t('extras')}</h2><p className="muted">{t('extrasHint')}</p>
+                <ul className="choices">{c.services.map(s => { const on = serviceIds.includes(s.id); return <li key={s.id}><button type="button" className="choice" aria-pressed={on} onClick={() => { setServices(l => on ? l.filter(x => x !== s.id) : [...l, s.id]); if (on && cut?.serviceId === s.id) setStyle('') }}><span className="tick">{on && <Check size={16} />}</span><span className="grow"><b>{i.of(s)}</b><small className="muted num">{t('min', { n: s.duration })}</small></span><strong className="num">{money(s.price)}</strong></button></li> })}</ul></section>
+              <section><h2 className="sub">{t('together')}</h2><p className="muted">{t('togetherHint')}</p>
+                <AnimatePresence initial={false}>{guests.map((g, k) => <motion.div key={g.key} className="guest" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2, ease }}>
+                  <Field label={`${t('personN', { n: k + 2 })}${t('comma')}${t('name')}`} value={g.name} dir="auto" maxLength={60} autoComplete="off" error={tried && !g.name.trim() ? t('e_name') : ''} onChange={e => setGuests(l => l.map(x => x.key === g.key ? { ...x, name: e.target.value } : x))} />
+                  <Select label={t('extras')} value={g.serviceId} onChange={v => setGuests(l => l.map(x => x.key === g.key ? { ...x, serviceId: v } : x))} options={c.services.map(s => ({ value: s.id, label: `${i.of(s)} (${money(s.price)})` }))} />
+                  <button type="button" className="icon-btn" aria-label={`${t('remove')} ${t('personN', { n: k + 2 })}`} onClick={() => setGuests(l => l.filter(x => x.key !== g.key))}><X size={20} /></button></motion.div>)}</AnimatePresence>
+                {guests.length < 3 && <Button kind="line" onClick={() => setGuests(l => [...l, { key: ++key.current, name: '', serviceId: serviceIds[0] ?? c.services[0].id }])}><UserPlus size={18} />{t('addPerson')}</Button>}</section>
+            </div>}
             {step === 1 && <ul className="choices">
               <li><button type="button" className="choice" aria-pressed={barberId === 'any'} onClick={() => { setBarber('any'); setWhen({ date: '', start: null }) }}><span className="tick">{barberId === 'any' && <Check size={16} />}</span><span className="grow"><b>{t('anyone')}</b><small className="muted">{t('anyoneHint')}</small></span></button></li>
-              {able.map(b => <li key={b.id}><button type="button" className="choice" aria-pressed={barberId === b.id} onClick={() => { setBarber(b.id); setWhen({ date: '', start: null }) }}><span className="tick">{barberId === b.id && <Check size={16} />}</span><Face name={i.of(b)} photo={b.photo} /><span className="grow"><b>{i.of(b)}</b><small className="muted">{i.pick(b.specialty, b.specialtyAr)}</small></span></button></li>)}
+              {able.map(b => <li key={b.id}><button type="button" className="choice" aria-pressed={barberId === b.id} onClick={() => { setBarber(b.id); setWhen({ date: '', start: null }) }}><span className="tick">{barberId === b.id && <Check size={16} />}</span><Face name={i.of(b)} photo={b.photo} size={56} /><span className="grow"><b>{i.of(b)}</b><small className="muted">{i.text(b, 'specialty')}</small></span></button></li>)}
             </ul>}
-            {step === 2 && <TimePicker serviceIds={serviceIds} barberId={barberId} value={when} onPick={setWhen} />}
+            {step === 2 && <TimePicker serviceIds={all} length={length} barberId={barberId} value={when} onPick={setWhen} />}
             {step === 3 && <form id="details" className="stack" noValidate onSubmit={e => { e.preventDefault(); submit() }}>
               <Field label={t('name')} value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={60} dir="auto" error={tried && !name.trim() ? t('e_name') : ''} />
               <Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" hint={t('phoneHint')} error={tried && phone.replace(/\D/g, '').length < 9 ? t('e_phone') : ''} />
@@ -68,24 +88,31 @@ export function Book() {
         </AnimatePresence>
       </div>
       <aside className="booking-side">
-        <TicketCard items={items} barber={barberId === 'any' ? t('anyone') : i.of(barber)} date={when.start !== null ? when.date : undefined} start={when.start ?? undefined} end={when.start !== null ? when.start + length : undefined} price={price} />
+        <TicketCard items={items} cut={cut && { ...cut, fade }} people={guests.map(g => g.name.trim()).filter(Boolean)} barber={barberId === 'any' ? t('anyone') : i.of(barber)} date={when.start !== null ? when.date : undefined} start={when.start ?? undefined} end={when.start !== null ? when.start + length : undefined} price={price} />
       </aside>
-      <div className="dock"><span className="dock-sum"><small className="muted">{when.start !== null ? <>{i.date(when.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi className="num">{hhmm(when.start)}</bdi></> : items.length ? i.names(items) : t('step1hint')}</small>{items.length > 0 && <strong className="num">{i.money(price, c.settings.currency)}</strong>}</span>
-        {step < 3 ? <Button disabled={!ready} onClick={() => move(step === 0 && start.barberId === barberId && able.some(b => b.id === barberId) ? 2 : step + 1)}>{t('next')}</Button> : <Button type="submit" form="details" busy={run.busy}>{t('confirm')}</Button>}
+      <div className="dock"><span className="dock-sum"><small className="muted">{when.start !== null ? <>{i.date(when.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi className="num">{hhmm(when.start)}</bdi></> : items.length ? cut ? i.of(cut) : i.names(mine) : t('step1')}</small>{items.length > 0 && <strong className="num">{money(price)}</strong>}</span>
+        {step < 3 ? <Button disabled={!ready} onClick={forward}>{t('next')}</Button> : <Button type="submit" form="details" busy={run.busy}>{t('confirm')}</Button>}
       </div>
     </div>
   )
 }
 
-function Booked({ booking: b, heading }: { booking: CustomerBooking['booking']; heading: React.RefObject<HTMLHeadingElement | null> }) {
-  const i = useI18n(), { t } = i, { config: c } = useShop(), barber = i.of(c.barbers.find(x => x.id === b.barberId)), cal = calendarLinks(b, i.pick(c.settings.shopName, c.settings.shopNameAr), i.names(b.items), i.pick(c.settings.address, c.settings.addressAr), c.settings.timezone)
+function Booked({ data, heading }: { data: CustomerBooking; heading: React.RefObject<HTMLHeadingElement | null> }) {
+  const i = useI18n(), { t } = i, { config: c } = useShop(), b = data.booking, barber = i.of(c.barbers.find(x => x.id === b.barberId)), cal = calendarLinks(b, i.text(c.settings, 'shopName'), i.names(b.items), i.text(c.settings, 'address'), c.settings.timezone)
   return (
     <div className="wrap booked">
       <div><h1 ref={heading} tabIndex={-1}>{t('booked')}</h1><p className="lead">{t('bookedText')}</p>
+        {data.party.length > 1 && <Party data={data} />}
         <div className="row"><Button onClick={() => go('my', { code: b.code, phone: b.phone })}>{t('seeBooking')}</Button><a className="btn btn-line" href={cal.google} target="_blank" rel="noreferrer"><CalendarPlus size={18} />{t('googleCal')}</a>{!__DEMO__ && <a className="btn btn-line" href={cal.ics} download="booking.ics"><Download size={18} />{t('icsCal')}</a>}</div></div>
-      <div className="printer"><TicketCard printing {...b} barber={barber} footer={<p className="muted">{t('payAtShop')}</p>} /></div>
+      <TicketCard fresh {...b} people={data.party.filter(p => p.code !== b.code).map(p => p.name)} barber={barber} footer={<p className="muted">{t('payAtShop')}</p>} />
     </div>
   )
+}
+
+/** Everyone in a group, each with a time and a code of their own. */
+export function Party({ data }: { data: CustomerBooking }) {
+  const { t, time } = useI18n()
+  return <ul className="party" aria-label={t('people')}>{data.party.map(p => <li key={p.code} className={p.status === 'cancelled' ? 'gone' : ''}><span className="num">{time(p.start)}</span><b><bdi>{p.name}</bdi></b><span dir="ltr" className="num">{p.code}</span></li>)}</ul>
 }
 
 export function calendarLinks(b: Pick<CustomerBooking['booking'], 'date' | 'start' | 'end' | 'code'>, shop: string, what: string, where: string, zone: string) {

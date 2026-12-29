@@ -1,15 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, X } from 'lucide-react'
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Check, Globe, X } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import type { FadeHeight } from '../shared/types.ts'
+import { langOf, langs } from '../shared/lang.ts'
+import { drawHead, drawProduct } from './heads.ts'
 import { useI18n } from './lib/i18n.tsx'
 import { go, href, type Page } from './lib/router.ts'
-
-/** An F whose bars thin out from top to bottom: a letter with a fade. */
-export const Mark = ({ size = 28 }: { size?: number }) => (
-  <svg viewBox="0 0 100 106" height={size} width={size * 100 / 106} aria-hidden="true" className="mark">
-    <path fill="currentColor" d="M0 0H100V26H0ZM0 31H36V50H0ZM0 55H78V70H0ZM0 75H36V86H0ZM0 91H36V98H0ZM0 102.5H36V106H0Z" />
-  </svg>
-)
 
 export const ease = [.2, .7, .2, 1] as const
 
@@ -67,9 +63,9 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
     </dialog>
   )
 }
-export function Confirm({ title, text, yes, no, onYes, onClose }: { title: string; text: string; yes: string; no: string; onYes: () => Promise<unknown> | void; onClose: () => void }) {
+export function Confirm({ title, text, extra, yes, no, onYes, onClose }: { title: string; text: string; extra?: ReactNode; yes: string; no: string; onYes: () => Promise<unknown> | void; onClose: () => void }) {
   const run = useRun()
-  return <Sheet title={title} onClose={onClose}><p className="muted">{text}</p><div className="row end"><Button kind="line" onClick={onClose}>{no}</Button><Button kind="danger" busy={run.busy} onClick={() => run(async () => { await onYes(); onClose() })}>{yes}</Button></div></Sheet>
+  return <Sheet title={title} onClose={onClose}><p className="muted">{text}</p>{extra}<div className="row end"><Button kind="line" onClick={onClose}>{no}</Button><Button kind="danger" busy={run.busy} onClick={() => run(async () => { await onYes(); onClose() })}>{yes}</Button></div></Sheet>
 }
 
 const ToastContext = createContext<(text: string, bad?: boolean) => void>(() => {})
@@ -99,8 +95,23 @@ export function useRun() {
   return Object.assign(run, { busy })
 }
 
+const tints = ['yellow', 'sky', 'pink', 'mint']
+/** A person as a small tile from the wall: their photo, or their initial on one of its colours. */
 export function Face({ name, photo, size = 44 }: { name: string; photo?: string; size?: number }) {
-  return photo ? <img className="face" src={photo} alt="" width={size} height={size} loading="lazy" /> : <span className="face" style={{ width: size, height: size, fontSize: size * .42 }} aria-hidden="true">{[...name][0]}</span>
+  return photo ? <img className="face" src={photo} alt="" width={size} height={size} loading="lazy" /> : <span className={`face tint-${tints[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 4]}`} style={{ width: size, height: size, fontSize: size * .44 }} aria-hidden="true">{[...name][0]}</span>
+}
+
+/** One picture from the haircut wall: the shop's photo, or the drawing. */
+export function CutPic({ cut, fade = '' }: { cut: { art: string; photo?: string }; fade?: FadeHeight | '' }) {
+  const id = 'h' + useId().replace(/\W/g, ''), inner = useMemo(() => cut.photo ? '' : drawHead(cut.art, id, fade), [cut.art, cut.photo, fade, id])
+  return cut.photo ? <img className="cut-photo" src={cut.photo} alt="" loading="lazy" /> : <svg className="head" viewBox="0 0 200 230" preserveAspectRatio="xMidYMax meet" aria-hidden="true" dangerouslySetInnerHTML={{ __html: inner }} />
+}
+export const ProductPic = ({ photo, n }: { photo?: string; n: number }) => photo ? <img className="cut-photo" src={photo} alt="" loading="lazy" /> : <svg className="head" viewBox="0 10 200 220" aria-hidden="true" dangerouslySetInnerHTML={{ __html: drawProduct(n) }} />
+
+/** English first, then Arabic and Hebrew, each written in its own script. */
+export function LangPicker() {
+  const { lang, setLang, t } = useI18n()
+  return <label className="lang"><Globe size={18} aria-hidden="true" /><select aria-label={t('language')} value={lang} onChange={e => setLang(langOf(e.target.value))}>{langs.map(l => <option key={l.id} value={l.id} lang={l.id}>{l.label}</option>)}</select></label>
 }
 export const Rolling = ({ value }: { value: number }) => (
   <span className="rolling"><AnimatePresence mode="popLayout" initial={false}><motion.span key={value} initial={{ y: '60%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '-60%', opacity: 0 }} transition={{ duration: .35, ease }}>{value}</motion.span></AnimatePresence></span>

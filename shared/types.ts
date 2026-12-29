@@ -102,7 +102,7 @@ export interface Loyalty { every: number; stamps: number; free: boolean }
 export interface CustomerBooking {
   booking: Pick<Booking, 'code' | 'name' | 'phone' | 'items' | 'barberId' | 'date' | 'start' | 'end' | 'price' | 'status' | 'note' | 'reviewed' | 'cut'>
   /** Everyone who came along, this person included. Empty for someone on their own. */
-  party: Pick<Booking, 'code' | 'name' | 'start' | 'status'>[]
+  party: Pick<Booking, 'code' | 'name' | 'start' | 'status'>[]; /** How long the ones still booked take together. */ partyMinutes: number
   loyalty: Loyalty; canChange: boolean
 }
 export interface QueuePlace { code: string; status: QueueEntry['status']; ahead: number; minutes: number; name: string }

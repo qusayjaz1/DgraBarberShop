@@ -153,8 +153,8 @@ export function createApi({ store, sms, now: clock = () => new Date(), setupCode
   }
   function customerView(db: Database, b: Booking): CustomerBooking {
     const now = at(db), { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut } = b
-    const party = b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId).sort((x, y) => x.start - y.start).map(x => ({ code: x.code, name: x.name, start: x.start, status: x.status })) : []
-    return { party, booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), canChange: b.status === 'booked' && minutesUntil(now, b) >= db.settings.cancelHours * 60 }
+    const together = b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId).sort((x, y) => x.start - y.start) : []
+    return { party: together.map(x => ({ code: x.code, name: x.name, start: x.start, status: x.status })), partyMinutes: together.reduce((n, x) => n + (x.status === 'booked' && x.date === b.date ? x.end - x.start : 0), 0), booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), canChange: b.status === 'booked' && minutesUntil(now, b) >= db.settings.cancelHours * 60 }
   }
   const minutesUntil = (now: Moment, b: Pick<Booking, 'date' | 'start'>) => (Date.parse(b.date) - Date.parse(now.date)) / 60000 + b.start - now.minute
   function findMine(db: Database, v: any) {

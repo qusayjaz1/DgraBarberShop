@@ -38,7 +38,7 @@ function Place({ code, onGone }: { code: string; onGone: () => void }) {
     <div className={`place ${p.status === 'called' ? 'called' : ''}`}><div className="wrap" aria-live="polite">
       {waiting && p.ahead > 0 ? <><strong className="place-number"><Rolling value={p.ahead} /></strong><h1>{t('yourPlace')}</h1></> : <h1 className="place-word">{t(waiting ? 'youNext' : p.status === 'called' ? 'calledYou' : p.status === 'served' ? 'seated' : 'leftQueue')}</h1>}
       {waiting && <p className="lead">{t('about', { n: p.minutes })}</p>}{!over && <p>{t('keepOpen')}</p>}
-      <div className="row">{over ? <Button kind="light" onClick={onGone}>{t('rejoin')}</Button> : <Button kind="light" busy={run.busy} onClick={() => run(async () => { await api('POST', `queue/${code}/leave`); onGone() })}>{t('leave')}</Button>}</div>
+      <div className="row">{over ? <Button onClick={onGone}>{t('rejoin')}</Button> : <Button busy={run.busy} onClick={() => run(async () => { await api('POST', `queue/${code}/leave`); onGone() })}>{t('leave')}</Button>}</div>
     </div></div>
   )
 }

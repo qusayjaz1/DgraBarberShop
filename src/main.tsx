@@ -1,5 +1,5 @@
-import '@fontsource-variable/alexandria/wght.css'
-import '@fontsource-variable/readex-pro/wght.css'
+import '@fontsource-variable/rubik/wght.css'
+import './tokens.css'
 import './styles.css'
 import { MotionConfig } from 'motion/react'
 import { createRoot } from 'react-dom/client'

@@ -1,38 +1,44 @@
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
-import type { BookedItem, DayInfo, Slot } from '../../shared/types.ts'
+import type { BookedItem, Cut, DayInfo, Slot } from '../../shared/types.ts'
 import { addDays } from '../../shared/time.ts'
 import { api } from '../lib/api.ts'
 import { useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
-import { Button, Field, Mark, useRun } from '../ui.tsx'
+import { tileOf } from '../heads.ts'
+import { Mark } from '../logo.tsx'
+import { Button, CutPic, ease, Field, useRun } from '../ui.tsx'
 
 export const useDayName = () => {
   const { t, date } = useI18n(), { config } = useShop()
   return (d: string, opts?: Intl.DateTimeFormatOptions) => d === config.today ? t('today') : d === addDays(config.today, 1) ? t('tomorrow') : date(d, opts)
 }
 
-/** The paper ticket. It fills in while you choose and carries the code once you are booked. */
-export function TicketCard({ items, barber, date, start, end, price, code, name, footer, printing }: {
-  items: Pick<BookedItem, 'name' | 'nameAr' | 'price' | 'id'>[]; barber?: string; date?: string; start?: number; end?: number; price: number; code?: string; name?: string; footer?: ReactNode; printing?: boolean
+/** The tile you pointed at, taken off the wall. It fills in while you choose and carries the code once you are booked. */
+export function TicketCard({ items, cut, people = [], barber, date, start, end, price, code, name, footer, fresh }: {
+  items: Pick<BookedItem, 'name' | 'nameAr' | 'nameHe' | 'price' | 'id'>[]; cut?: Pick<Cut, 'art' | 'photo' | 'fade' | 'name' | 'nameAr' | 'nameHe' | 'id'> | null; people?: string[]; barber?: string; date?: string; start?: number; end?: number; price: number; code?: string; name?: string; footer?: ReactNode; fresh?: boolean
 }) {
-  const i = useI18n(), { config } = useShop(), money = (n: number) => i.money(n, config.settings.currency)
+  const i = useI18n(), { config } = useShop(), money = (n: number) => i.money(n, config.settings.currency), no = cut ? config.styles.findIndex(x => x.id === cut.id) + 1 : 0
   return (
-    <motion.article className="ticket" initial={printing ? { y: -40, clipPath: 'inset(0 0 100% 0)' } : false} animate={{ y: 0, clipPath: 'inset(0 0 0% 0)' }} transition={{ duration: .9, ease: [.3, .6, .3, 1] }}>
-      <header><Mark size={22} /><b>{i.pick(config.settings.shopName, config.settings.shopNameAr)}</b></header>
-      {!items.length ? <p className="muted ticket-empty">{i.t('emptyTicket')}</p> : <>
-        <ul>{items.map(x => <li key={x.id}><span>{i.of(x)}</span><span className="num">{money(x.price)}</span></li>)}</ul>
-        <dl>
-          {date && <div><dt>{i.t('date')}</dt><dd>{i.date(date)}</dd></div>}
-          {start !== undefined && <div><dt>{i.t('time')}</dt><dd className="num"><bdi dir="ltr">{i.time(start)}{end ? `–${i.time(end)}` : ''}</bdi></dd></div>}
-          {barber && <div><dt>{i.t('barber')}</dt><dd>{barber}</dd></div>}
-          {name && <div><dt>{i.t('name')}</dt><dd><bdi>{name}</bdi></dd></div>}
-        </dl>
-        <div className="ticket-total"><span>{i.t('total')}</span><strong className="num">{money(price)}</strong></div>
-        {code && <div className="ticket-code"><span>{i.t('code')}</span><strong dir="ltr">{code}</strong></div>}
-      </>}
-      {footer}
+    <motion.article className={`ticket${code ? ' lit' : ''}`} initial={fresh ? { rotate: i.rtl ? 5 : -5, scale: .9, opacity: 0 } : false} animate={{ rotate: 0, scale: 1, opacity: 1 }} transition={{ duration: .5, ease }}>
+      <div className={cut ? 'ticket-pic' : 'ticket-pic bare'} style={cut ? { background: tileOf(cut.art) } : undefined}>{cut ? <motion.div key={cut.id} className="ticket-head" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: .3, ease }}><CutPic cut={cut} fade={cut.fade} /></motion.div> : <Mark size={56} />}{no > 0 && <b className="tile-no num">{no}</b>}</div>
+      <div className="ticket-body">
+        {!items.length ? <p className="muted">{i.t('emptyTicket')}</p> : <>
+          {cut && <h3>{i.of(cut)}{cut.fade && <small className="muted">{i.t('comma')}{i.t(cut.fade)}</small>}</h3>}
+          <ul>{items.map((x, k) => <li key={x.id + k}><span>{i.of(x)}</span><span className="num">{money(x.price)}</span></li>)}</ul>
+          <dl>
+            {date && <div><dt>{i.t('date')}</dt><dd>{i.date(date)}</dd></div>}
+            {start !== undefined && <div><dt>{i.t('time')}</dt><dd className="num"><bdi dir="ltr">{i.time(start)}{end ? `–${i.time(end)}` : ''}</bdi></dd></div>}
+            {barber && <div><dt>{i.t('barber')}</dt><dd>{barber}</dd></div>}
+            {name && <div><dt>{i.t('name')}</dt><dd><bdi>{name}</bdi></dd></div>}
+            {people.length > 0 && <div><dt>{i.t('people')}</dt><dd>{people.map((p, k) => <span key={k}>{k > 0 && i.t('comma')}<bdi>{p}</bdi></span>)}</dd></div>}
+          </dl>
+          <div className="ticket-total"><span>{i.t('total')}</span><strong className="num">{money(price)}</strong></div>
+          {code && <div className="ticket-code"><span>{i.t('code')}</span><strong dir="ltr">{code}</strong></div>}
+        </>}
+        {footer}
+      </div>
     </motion.article>
   )
 }
