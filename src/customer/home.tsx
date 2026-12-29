@@ -1,3 +1,5 @@
+import { motion } from 'motion/react'
+import { useState } from 'react'
 import { ArrowRight, AtSign, MapPin, Phone, Star } from 'lucide-react'
 import { addDays, hhmm, weekday } from '../../shared/time.ts'
 import { useShop } from '../lib/data.tsx'
@@ -23,14 +25,10 @@ export function Home() {
           <p>{when}{c.queue.open && <><br />{t('nWaiting', { n: c.queue.waiting })}</>}{!open && c.queue.open === false && today.closed && <><br />{t('heroClosed')}</>}</p>
           <div className="row"><Button onClick={() => go('book')}>{t('bookAny')}</Button>{c.queue.open && <Button kind="light" onClick={() => go('queue')}>{t('joinQueue')}</Button>}</div>
         </div>
-        <div className="panes">{c.styles.slice(0, 12).map((x, k) => { const price = c.services.find(v => v.id === x.serviceId)?.price ?? 0; return (
-          <button key={x.id} type="button" className="tile" style={{ background: tileOf(x.art), '--k': k } as React.CSSProperties} onClick={() => go('book', { styleId: x.id })}>
-            <b className="tile-no num">{k + 1}</b><CutPic cut={x} /><span className="tile-name"><span>{i.of(x)}</span><span className="num">{i.money(price, s.currency)}</span></span>
-          </button>
-        ) })}</div>
+        {c.styles.length > 0 && <Stage />}
       </section>
 
-      <section className="band"><div className="wrap split">
+      <section className="band prices"><div className="wrap split">
         <div><h2>{t('services')}</h2>{s.loyaltyEvery > 0 && <div className="card-line"><StampRow every={s.loyaltyEvery} stamps={s.loyaltyEvery} /><p>{t('loyaltyLine', { n: s.loyaltyEvery })}</p></div>}</div>
         <ul className="price-list">{c.services.map(x => <li key={x.id}><button type="button" onClick={() => go('book', { serviceId: x.id })}><span className="price-name">{i.of(x)}</span><span className="muted num">{t('min', { n: x.duration })}</span><strong className="num">{i.money(x.price, s.currency)}</strong><ArrowRight size={18} className="flip" /></button></li>)}</ul>
       </div></section>
@@ -43,7 +41,7 @@ export function Home() {
       <section className="band"><div className="wrap">
         <h2>{t('team')}</h2>
         <ul className="team" style={{ '--n': Math.min(4, Math.max(3, c.barbers.length)) } as React.CSSProperties}>{c.barbers.map((b, k) => { const free = c.nextFree[b.id]; return (
-          <li key={b.id}><div className={`team-pic tint-${['pink', 'yellow', 'mint', 'sky'][k % 4]}`}>{b.photo ? <img src={b.photo} alt="" loading="lazy" /> : <span aria-hidden="true">{[...i.of(b)][0]}</span>}</div>
+          <li key={b.id}><div className={`team-pic tint-${['wine', 'teal', 'brass', 'green'][k % 4]}`}>{b.photo ? <img src={b.photo} alt="" loading="lazy" /> : <span aria-hidden="true">{[...i.of(b)][0]}</span>}</div>
             <h3><Link to="with" at={{ id: b.id }}>{i.of(b)}</Link></h3><p className="muted">{i.text(b, 'specialty')}</p>{c.ratings[b.id]?.count > 0 && <p className="team-stars num"><Star size={15} aria-hidden="true" />{t('reviewsCount', { a: c.ratings[b.id].average, n: c.ratings[b.id].count })}</p>}
             <p className="num">{free ? <>{t('nextFree')} <b>{dayName(free.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{hhmm(free.start)}</bdi></b></> : t('noFree')}</p>
             <Button kind="line" disabled={!free} onClick={() => go('book', { barberId: b.id })}>{t('bookWith', { n: i.of(b) })}</Button></li>
@@ -55,7 +53,7 @@ export function Home() {
         <ul className="price-list">{c.packages.map(p => <li key={p.id}><button type="button" onClick={() => go('weddings', { packageId: p.id })}><span className="price-name">{i.of(p)}</span><span className="muted num">{t('forPeople', { n: p.people })}</span><strong className="num">{i.money(p.price, s.currency)}</strong><ArrowRight size={18} className="flip" /></button></li>)}</ul>
       </div></section>}
 
-      {c.products.length > 0 && <section className="band"><div className="wrap">
+      {c.products.length > 0 && <section className="band goods-band"><div className="wrap">
         <h2>{t('shelf')}</h2><p className="muted">{t('shelfHint')}</p>
         <ul className="shelf">{c.products.map((p, k) => <li key={p.id} className={p.inStock ? '' : 'out'}><div className="shelf-pic"><ProductPic photo={p.photo} n={k} /></div><h3>{i.of(p)}</h3><p className="num">{p.inStock ? i.money(p.price, s.currency) : t('soldOut')}</p></li>)}</ul>
       </div></section>}
@@ -77,6 +75,21 @@ export function Home() {
         <div><h3>{t('hours')}</h3><dl className="hours">{order.map((k, n) => { const h = dayOn(k); return <div key={k} className={n === 0 ? 'now' : ''}><dt>{n === 0 ? dayOf(k) + t('comma') + t('today') : dayOf(k)}</dt><dd className="num">{h.closed ? t('closed') : <bdi dir="ltr">{hhmm(h.open)}–{hhmm(h.close)}</bdi>}</dd></div> })}</dl></div>
       </div></section>
     </>
+  )
+}
+
+/** The poster in the barber's mirror: point at a number and that head takes the stage. */
+function Stage() {
+  const i = useI18n(), { t } = i, { config: c } = useShop(), wall = c.styles.slice(0, 12), [at, setAt] = useState(0), cut = wall[at] ?? wall[0], service = c.services.find(v => v.id === cut.serviceId)
+  return (
+    <div className="panes">
+      <div className="stage" style={{ background: tileOf(cut.art) }}>
+        <motion.div key={cut.id} className="stage-pic" initial={{ y: 26, scale: .94 }} animate={{ y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}><CutPic cut={cut} big /></motion.div>
+        <b className="stage-no num" aria-hidden="true">{at + 1}</b>
+        <div className="stage-say"><p><strong>{i.of(cut)}</strong>{service && <span className="num">{i.money(service.price, c.settings.currency)}{t('comma')}{t('min', { n: service.duration })}</span>}</p><Button onClick={() => go('book', { styleId: cut.id })}>{t('bookThis')}</Button></div>
+      </div>
+      <div className="rail">{wall.map((x, k) => <button key={x.id} type="button" className="tile" aria-pressed={x === cut} aria-label={`${k + 1} ${i.of(x)}`} style={{ background: tileOf(x.art), '--k': k } as React.CSSProperties} onClick={() => setAt(k)}><b className="tile-no num">{k + 1}</b><CutPic cut={x} /></button>)}</div>
+    </div>
   )
 }
 

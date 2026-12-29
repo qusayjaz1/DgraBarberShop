@@ -6,13 +6,13 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 
 | Element | Value |
 | --- | --- |
-| Primary Color | #1a1c2e |
+| Primary Color | #14162f |
 | Secondary Color | #ffc531 |
 | Accent Color | #d93a22 |
 | Primary Font | Rubik |
 | Voice | Plain, quick, warm |
 
-**The idea.** Every barbershop has a numbered haircut poster. You point, the barber nods. Fadeline is that poster behind glass: the haircuts are panes in the barber's mirror, and a barber pole stands behind everything, up in the clouds.
+**The idea.** Every barbershop has a numbered haircut poster. You point, the barber nods. Fadeline is that poster in the evening, when the shop lights are on: heads under a lamp, a lit barber pole outside, and smoked glass between you and the sky.
 
 ## 1. Colour
 
@@ -20,68 +20,69 @@ The look and voice of the app, its posters and its posts. Colours and sizes live
 
 | Name | Hex | Use |
 | --- | --- | --- |
-| Ink | #1a1c2e | Text, buttons, chosen things |
-| Ink 2 | #2d304a | Buttons under the pointer |
+| Night | #14162f | The glass, and what stands under it |
+| Night 2 | #1d2042 | Solid grounds inside a sheet |
+| Wax yellow | #ffc531 | The brand colour: buttons, the mark, the chosen tab on phones |
+| Cream | #fff6ea | Text |
+| Towel cream | #fff0d6 | Whatever is chosen, with ink text on it |
+| Ink | #1a1c2e | Text on yellow and cream |
 
-### Secondary Colors
+### Studio colours
 
-| Name | Hex | Use |
-| --- | --- | --- |
-| Wax yellow | #ffc531 | The brand colour: the mark on ink, booking code, the chosen tab on phones |
-| Towel sky | #a9d3f5 | Tiles, the queue, booked chairs |
-| Balm pink | #f4a7b0 | Tiles, gift cards |
-| Mint | #7fc8a9 | Tiles, finished chairs |
+A haircut stands in front of a painted wall with a lamp on it. The walls: teal #1d4654, wine #5e1f2d, brass #8a6224, bottle green #24483d, navy #2b3164, plum #4b2a55. A shop window takes one of them and keeps it.
 
 ### Accent Colors
 
 | Name | Hex | Use |
 | --- | --- | --- |
-| Pole red | #d93a22 | The pole, the "now" line, and "your turn" |
-| Pole blue | #5fa8e6 | The pole only |
-| Pole red dark | #7a1608 | Errors and buttons that cannot be undone |
+| Pole red | #d93a22 | The "now" line and "your turn" |
+| Pole red dark | #a32614 | Buttons that cannot be undone |
+| Blush | #ffc2b6 | Errors, as text |
+| Pole blue | #5fa8e6 | Small bars in lists |
+| Booked blue | #2d5c8c | Booked chairs |
 
-### Neutrals
+### The evening
 
-| Name | Hex | Use |
-| --- | --- | --- |
-| White | #ffffff | The glass, fields |
-| Wall | #c6dff3 | Pictures and posters only |
-| Sky high, mid, low | #8d8cd6, #f4a3b5, #ffd2a1 | The sunset behind everything: lavender, rose, peach |
-| Far | #8072c0 | The face from the logo when it hangs in the sky |
-| Grey 3 | #dcdfe6 | Quiet text on ink |
-| Grey 6 | #3b3d52 | Second-rank text |
+| Name | Hex |
+| --- | --- |
+| Sky, top to bottom | #0f1230, #2a2152, #6b3a63, #c8694f |
+| Horizon | #f0a066 |
+| Lit edge of a cloud | #ffb280 |
+| The pole: red, cream, blue | #c92f1c, #f7e6cc, #3a7fcb |
+| Mist (second-rank text) | #dcd9ea |
 
 ### Glass
 
 | Token | What it is | Use |
 | --- | --- | --- |
-| `--glass` | White, 68% | Customer pages, the staff side bar, sign-in |
-| `--glass-thick` | White, 78% | Staff pages, sheets, bars, the TV: anywhere with numbers or a lot of text |
-| `--glass-sky` | Sky, 80% | The queue |
-| `--glass-dark` | Ink, 84% | Find us, the footer, messages |
+| `--glass` | Night, 78% | Customer pages, the staff side bar, sign-in |
+| `--glass-thick` | Night, 86% | Staff pages, sheets, bars, the TV: anywhere with numbers or a lot of text |
+| `--glass-sky` | Deep blue, 80% | The queue |
+| `--glass-dark` | Near black, 84% | Find us, the footer, messages |
 
-- Glass needs something true behind it. That is a sunset with the pole, the face from the logo, scissors and a comb hanging in it, a little out of focus, and clear soft clouds passing in front of them. No colour blobs, no glow.
-- The clouds are drawn by `assets/clouds.py`, the face, scissors and comb by `assets/behind.mjs`; both write to `src/sky/`. Keep the clouds crisp: the glass does the blurring.
-- Only a large headline (48px or more, in ink) may stand straight on the sky. Everything smaller goes on glass.
-- One sheet blurs. What sits on it is a lighter or tinted fill, never a second blur.
-- Every sheet has a lit top edge (`--rim`) and one soft highlight from the top corner (`--sheen`).
+- Glass needs something true behind it. That is the evening sky with a lit barber pole, the face from the logo in brass, scissors and a tortoiseshell comb, and clear clouds passing in front of them, warm from below and moonlit from above. No colour blobs.
+- The clouds are drawn by `assets/clouds.py`, the things in the sky and on the shelf by `assets/drawings/things.py`. Keep all of them crisp: the glass does the blurring.
+- Only a large headline (40px or more, in cream, with its soft shadow) may stand straight on the sky. Everything smaller goes on glass or on a dark label.
+- One sheet blurs. What sits on it is a plain fill, never a second blur.
+- Every sheet has a warm lit top edge (`--rim`) and one soft highlight from the top corner (`--sheen`).
 - Where the browser cannot blur, or the person asks for less transparency or more contrast, the sheets turn solid.
 
 ### Contrast, measured
 
-The lowest figure with any brand colour behind the glass, held by `tests/brand.test.ts`.
+The lowest figure with the brightest thing (white) behind the glass. `tests/brand.test.ts` holds every pair at 4.5 or more over every colour of the scene.
 
-| Text | On | Lowest | With |
-| --- | --- | --- | --- |
-| Ink | light glass | 10.4 | red behind |
-| Ink | sky glass | 9.1 | red behind |
-| Grey 6 | light glass | 6.6 | red behind |
-| Pole red dark | light glass | 4.8 | red behind |
-| White | dark glass | 10.2 | white behind |
-| Wax yellow | dark glass | 6.4 | white behind |
-| Ink | yellow, sky, pink, mint | 8.6 | |
-| White | pole red | 4.6 | keep it 16px or larger |
-Do not put white text on yellow, sky, pink or mint.
+| Text | On | Lowest |
+| --- | --- | --- |
+| Cream | glass | 8.5 |
+| Cream | queue glass | 6.9 |
+| Mist | glass | 6.6 |
+| Blush | glass | 5.9 |
+| Wax yellow | glass | 5.8 |
+| Ink | wax yellow | 10.6 |
+| Cream | the studio walls | 5.1 |
+| Cream | pole red dark | 6.9 |
+
+Do not put cream text on yellow or cream, and keep small text off pole red.
 
 ## 2. Type
 
@@ -107,11 +108,11 @@ The name loses weight letter by letter, from black to light: a fade. The mark is
 | --- | --- |
 | `assets/logo/fadeline-word.svg` | Headers, posters |
 | `assets/logo/fadeline-mark.svg` | Square and small spaces |
-| `public/icon.svg` | App icon: ink mark on the frosted pole. `assets/logo/make-icon.mjs` draws it and its sizes |
+| `public/icon.svg` | App icon: yellow mark on the pole at night. `assets/logo/make-icon.mjs` draws it and its sizes |
 
 - Clear space: the height of the mark's beard on every side.
 - Smallest: word 80px wide, mark 16px high.
-- Ink on light glass, white, yellow, sky, pink or mint. White on dark glass, ink or red. Nothing else.
+- Cream on dark glass, night or a studio colour. Ink on yellow or cream. Nothing else.
 - The logo stays flat and solid, also on glass. Do not stretch, outline, tilt, shade or frost it, or set the word in one weight.
 - In Arabic and Hebrew the name is written فيدلاين and פיידליין in Rubik 800, without the fade: joined letters should not change weight.
 
@@ -137,18 +138,18 @@ Pages mirror from right to left; phone numbers, codes and clocks do not. Message
 
 ## 5. Pictures
 
-- **Heads** (`src/heads.ts`): flat shapes on a pane of colour, front view, no outline and no gradient except the fade itself; the glass lies over them. Eyes shut at rest, open when someone points, a smile when chosen.
+- **Heads** (`src/pictures/`, drawn in 3D by `assets/drawings/`): one friendly head under one warm lamp, turned a little to the side, with real strands of hair, because the hair is what people choose. A fade is the same hair cut shorter towards the ear, and each fade height has its own picture. The first page shows one head large, on the stage (`@2`), with the others beside it. It leans in when someone points at it.
 - **Photos**: real cuts from this shop, front light, plain wall. Ask the client first.
 - **Icons**: Lucide, one stroke width, always beside a word unless the meaning is universal.
 
-**The shop window.** In the list, every shop is a window: a small pole, then three faces from its team on pink, yellow and mint or sky. The pole turns while the shop is open and stands still and grey when it is closed. Fadeline is the name of the place; inside a shop, the shop's own name takes the logo's spot.
+**The shop window.** In the list, every shop is a window in the evening: a small pole, then three of its team against one studio colour, under a warm lamp. While the shop is open the lamp is on and the pole turns; when it is closed the window is dark. Fadeline is the name of the place; inside a shop, the shop's own name takes the logo's spot.
 
 ## 6. Shape and movement
 
 | Thing | Rule |
 | --- | --- |
 | Sheets of glass | 28px corners (24px on phones), 12px apart (8px on phones) |
-| Haircut panes, pictures | 18 to 20px corners, one hard highlight across the pane |
+| Haircut panes, pictures | 18 to 20px corners, one faint highlight across the pane |
 | Buttons, inputs | 14px corners, 48px high, solid when chosen |
 | Page load | The steam clears from the mirror, once |
 | Scrolling, or a booking step | The pole turns a little |

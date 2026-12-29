@@ -9,5 +9,5 @@ export const Mark = ({ size = 28 }: { size?: number }) => <svg viewBox="44 12 16
 export function Wordmark({ name, size = 26 }: { name: string; size?: number }) {
   if (name === 'Fadeline') return <svg viewBox="0 0 406 78" height={size} width={size * 406 / 78} role="img" aria-label={name} className="word"><path fill="currentColor" d={WORD} /></svg>
   const letters = [...name], latin = /^[\x20-\x7e]+$/.test(name)
-  return <span className="word" style={{ fontSize: size * .92 }} aria-label={name}>{latin ? letters.map((c, i) => <span key={i} aria-hidden="true" style={{ fontWeight: Math.round(900 - 560 * i / Math.max(1, letters.length - 1)) }}>{c}</span>) : name}</span>
+  return <span className="word" style={{ fontSize: size * .92 }} role="img" aria-label={name}>{latin ? letters.map((c, i) => <span key={i} aria-hidden="true" style={{ fontWeight: Math.round(900 - 560 * i / Math.max(1, letters.length - 1)) }}>{c}</span>) : name}</span>
 }

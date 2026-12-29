@@ -9,12 +9,13 @@ import small from './sky/cloud-3.webp'
 import face from './sky/face.webp'
 import scissors from './sky/scissors.webp'
 import comb from './sky/comb.webp'
+import cap from './sky/pole-cap.webp'
 
-const Pole = () => <div className="pole"><div className="pole-turn"><i /></div><b /></div>
+const Pole = () => <div className="pole"><img src={cap} alt="" draggable={false} /><div className="pole-glass"><div className="pole-turn"><i /></div><b /></div><img src={cap} alt="" draggable={false} /></div>
 /** Two clouds far off, three near. Each crosses the sky at its own height and speed, already on its way when the page opens. */
 const drifting = [small, long, big, small, long]
 
-/** A sunset. The pole, the face from the logo, scissors and a comb stand a little out of focus, and clear clouds pass in front of them. It is what every sheet of glass blurs. */
+/** Evening. The lit pole, the face from the logo in brass, scissors and a comb hang in the air, and clear clouds pass in front of them. It is what every sheet of glass blurs. */
 export function Scene() {
   const page = usePage(), desk = page.startsWith('staff') || page === 'admin'
   return <div className={desk ? 'scene at-desk' : 'scene'} aria-hidden="true">

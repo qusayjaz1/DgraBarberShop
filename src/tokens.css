@@ -2,27 +2,31 @@
    Screens use the second and third layer only. Same names as docs/brand-guidelines.md. */
 :root {
   /* 1. Raw */
-  --ink: #1a1c2e; --ink-2: #2d304a; --red: #d93a22; --red-dark: #7a1608; --yellow: #ffc531; --yellow-dark: #f2b513; --sky: #a9d3f5; --pink: #f4a7b0; --mint: #7fc8a9; --pole-blue: #5fa8e6;
-  --white: #fff; --wall: #c6dff3; --sky-high: #8d8cd6; --sky-mid: #f4a3b5; --sky-low: #ffd2a1; --far: #8072c0; --grey-3: #dcdfe6; --grey-6: #3b3d52;
-  /* Glass is white, or ink, that lets the colour behind it through. A test holds the text on it to 4.5:1 over every colour above. */
-  --glass: rgb(255 255 255 / .56); --glass-thick: rgb(255 255 255 / .7); --glass-dark: rgb(26 28 46 / .84); --glass-sky: rgb(255 226 202 / .74);
+  --ink: #1a1c2e; --ink-soft: #45475e; --cream: #fff6ea; --cream-2: #fff0d6; --mist: #dcd9ea; --blush: #ffc2b6; --red: #d93a22; --red-dark: #a32614; --yellow: #ffc531; --yellow-light: #ffd66b; --white: #fff; --pole-blue: #5fa8e6; --pole-red: #c92f1c; --pole-cream: #f7e6cc; --pole-deep: #3a7fcb;
+  --night: #14162f; --night-2: #1d2042; --sky-high: #0f1230; --sky-mid: #2a2152; --sky-dusk: #6b3a63; --sky-low: #c8694f; --horizon: #f0a066; --cloud: #ffb280;
+  --teal: #1d4654; --wine: #5e1f2d; --brass: #8a6224; --green: #24483d; --navy: #2b3164; --plum: #4b2a55; --booked: #2d5c8c;
+  /* Smoked glass: night that lets the colour behind it through. A test holds the text on it to 4.5:1 over every colour of the scene. */
+  --glass: rgb(17 19 44 / .78); --glass-thick: rgb(17 19 44 / .86); --glass-dark: rgb(9 10 24 / .84); --glass-sky: rgb(22 44 80 / .8);
   --font: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
   --r-1: 8px; --r-2: 14px; --r-3: 28px;
   --ease: cubic-bezier(.2, .7, .2, 1); --spring: cubic-bezier(.3, 1.45, .5, 1); --quick: .14s; --calm: .28s;
 
   /* 2. Meaning */
-  --bg: var(--white); --bg-soft: rgb(255 255 255 / .56); --bg-over: rgb(255 255 255 / .9); --bg-press: rgb(26 28 46 / .08); --bg-strong: var(--ink); --brand: var(--yellow); --shout: var(--red);
-  --text: var(--ink); --text-soft: var(--grey-6); --text-on-dark: var(--white); --text-bad: var(--red-dark);
-  --line: rgb(26 28 46 / .13); --line-strong: #787b93; --chosen: var(--ink); --on-chosen: var(--white); --focus: var(--ink); --warn-bg: #fff0c9; --warn-text: #6b4a00;
-  --rim: inset 0 1.5px 0 rgb(255 255 255 / .95), inset 1.5px 0 0 rgb(255 255 255 / .55), inset -1px 0 0 rgb(255 255 255 / .4), inset 0 -1px 0 rgb(255 255 255 / .35), 0 0 0 1px rgb(26 28 46 / .06), 0 20px 44px -26px rgb(26 28 46 / .5);
-  --sheen: linear-gradient(128deg, rgb(255 255 255 / .5), transparent 34%);
+  --bg: var(--night-2); --bg-soft: rgb(255 255 255 / .07); --bg-over: rgb(255 255 255 / .15); --bg-press: rgb(255 255 255 / .11); --bg-field: rgb(8 9 24 / .5); --bg-strong: #0b0c1c; --brand: var(--yellow); --shout: var(--red);
+  --text: var(--cream); --text-soft: var(--mist); --text-on-dark: var(--cream); --text-bad: var(--blush); --on-light: var(--ink);
+  --line: rgb(255 255 255 / .14); --line-strong: #9496b8; --chosen: var(--cream-2); --on-chosen: var(--ink); --on-chosen-soft: var(--ink-soft); --focus: var(--yellow); --warn-bg: #4a3510; --warn-text: #ffdf9e;
+  --rim: inset 0 1px 0 rgb(255 232 198 / .42), inset 1px 0 0 rgb(255 255 255 / .12), inset 0 0 0 1px rgb(255 255 255 / .07), 0 26px 50px -26px rgb(0 0 0 / .75);
+  --sheen: linear-gradient(128deg, rgb(255 236 214 / .11), transparent 34%);
+  /* The studio behind a haircut: a painted wall with a lamp on it. */
+  --lamp: radial-gradient(95% 80% at 30% 22%, rgb(255 226 190 / .3), transparent 62%), linear-gradient(transparent 45%, rgb(0 0 0 / .34));
+  --studio-teal: var(--lamp), var(--teal); --studio-wine: var(--lamp), var(--wine); --studio-brass: var(--lamp), var(--brass); --studio-green: var(--lamp), var(--green); --studio-navy: var(--lamp), var(--navy); --studio-plum: var(--lamp), var(--plum);
 
   /* 3. Components */
-  --cape: #0b0d18; --air: linear-gradient(180deg, var(--sky-high), var(--sky-mid) 52%, var(--sky-low));
-  --btn-bg: var(--ink); --btn-text: var(--white); --btn-hover: var(--ink-2); --control-h: 48px; --control-r: var(--r-2); --sheet-r: var(--r-3); --page: clamp(16px, 4vw, 48px); --gap: 12px;
-  color-scheme: light; accent-color: var(--ink);
+  --cape: #0b0d18; --air: linear-gradient(180deg, var(--sky-high), var(--sky-mid) 38%, var(--sky-dusk) 66%, var(--sky-low) 88%, var(--horizon));
+  --btn-bg: var(--yellow); --btn-text: var(--ink); --btn-hover: var(--yellow-light); --control-h: 48px; --control-r: var(--r-2); --sheet-r: var(--r-3); --page: clamp(16px, 4vw, 48px); --gap: 12px;
+  color-scheme: dark; accent-color: var(--yellow);
 }
 @media (max-width: 860px) { :root { --r-3: 24px; --gap: 8px } }
 /* No frost to be had, or none wanted: the sheets turn solid and nothing else changes. */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --glass: rgb(255 255 255 / .95); --glass-thick: rgb(255 255 255 / .97); --glass-dark: rgb(26 28 46 / .97) } }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { :root { --glass: #fff; --glass-thick: #fff; --glass-dark: #1a1c2e; --bg-soft: #f3f4f7; --sheen: none } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --glass: rgb(18 20 42 / .94); --glass-thick: rgb(18 20 42 / .96); --glass-dark: rgb(9 10 24 / .97) } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { :root { --glass: #14162f; --glass-thick: #14162f; --glass-dark: #0b0c1c; --glass-sky: #17294a; --bg-soft: #232649; --sheen: none } }

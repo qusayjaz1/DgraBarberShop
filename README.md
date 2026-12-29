@@ -76,6 +76,6 @@ For the phone line, point the Twilio number's voice webhook at `https://YOUR-SIT
 - `shared/` the rules: types, time, free slots, queue, reports
 - `server/` `platform.ts` holds the list of shops and the admin, and hands each request to one shop's own API in `api.ts`. Every shop has its own saved file and its own signing secret
 - `netlify/functions/` the API on Netlify and a reminder job every 10 minutes
-- `src/` the React app: `platform/` (all shops, admin), `customer/`, `staff/`, `demo/`; texts in `src/lib/`, drawings in `src/heads.ts`, colours in `src/tokens.css`
+- `src/` the React app: `platform/` (all shops, admin), `customer/`, `staff/`, `demo/`; texts in `src/lib/`, haircut pictures in `src/pictures/` (drawn by `assets/drawings/`), colours in `src/tokens.css`
 - `tests/` run against the same API with an in-memory store
 - `docs/brand-guidelines.md` the look and voice; `assets/` the logo and ready-made pictures for Instagram and Facebook

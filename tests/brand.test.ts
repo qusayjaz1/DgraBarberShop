@@ -16,12 +16,17 @@ const ratio = (a: number[], b: number[]) => { const [x, y] = [light(a), light(b)
 /** A glass token is `rgb(r g b / alpha)`; this is what it looks like with one flat colour behind it. */
 const through = (glass: string, behind: number[]) => { const m = /rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/.exec(raw(glass)); if (!m) throw new Error(`no glass token --${glass}`); return behind.map((b, i) => Number(m[i + 1]) * Number(m[4]) + b * (1 - Number(m[4]))) }
 
-test.each(['red', 'yellow', 'sky', 'pink', 'mint', 'white', 'wall', 'pole-blue', 'sky-high', 'sky-mid', 'sky-low', 'far'])('text on glass can be read with %s behind it', behind => {
-  for (const glass of ['glass', 'glass-thick']) for (const text of ['ink', 'grey-6', 'red-dark']) expect(ratio(rgb(raw(text)), through(glass, rgb(raw(behind)))), `${text} on ${glass}`).toBeGreaterThanOrEqual(4.5)
-  expect(ratio(rgb(raw('ink')), through('glass-sky', rgb(raw(behind)))), 'ink on glass-sky').toBeGreaterThanOrEqual(4.5)
-  for (const text of ['white', 'yellow']) expect(ratio(rgb(raw(text)), through('glass-dark', rgb(raw(behind)))), `${text} on glass-dark`).toBeGreaterThanOrEqual(4.5)
+const behind = ['white', 'pole-cream', 'pole-red', 'pole-deep', 'cloud', 'horizon', 'sky-low', 'sky-dusk', 'sky-mid', 'sky-high']
+test.each(behind)('text on glass can be read with %s behind it', back => {
+  for (const glass of ['glass', 'glass-thick', 'glass-dark', 'glass-sky']) for (const text of ['cream', 'mist', 'blush', 'yellow']) expect(ratio(rgb(raw(text)), through(glass, rgb(raw(back)))), `${text} on ${glass}`).toBeGreaterThanOrEqual(4.5)
 })
 
-test('a headline straight on the sky can be read over the pole and the sky', () => {
-  for (const behind of ['sky-high', 'sky-mid', 'sky-low', 'red', 'pole-blue', 'white', 'far']) expect(ratio(rgb(raw('ink')), rgb(raw(behind))), behind).toBeGreaterThanOrEqual(3)
+test('the light things carry dark text', () => {
+  for (const fill of ['yellow', 'yellow-light', 'cream-2', 'white']) expect(ratio(rgb(raw('ink')), rgb(raw(fill))), fill).toBeGreaterThanOrEqual(4.5)
+  expect(ratio(rgb(raw('ink-soft')), rgb(raw('cream-2')))).toBeGreaterThanOrEqual(4.5)
+  for (const fill of ['booked', 'red-dark', 'wine', 'teal', 'green', 'navy', 'plum', 'brass']) expect(ratio(rgb(raw('cream')), rgb(raw(fill))), `cream on ${fill}`).toBeGreaterThanOrEqual(4.5)
+})
+
+test('a headline straight on the sky can be read', () => {
+  for (const back of ['sky-high', 'sky-mid', 'sky-dusk', 'sky-low']) expect(ratio(rgb(raw('cream')), rgb(raw(back))), back).toBeGreaterThanOrEqual(3)
 })

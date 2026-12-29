@@ -10,7 +10,7 @@ import { useStaff } from './state.tsx'
 /** Strangers read this from the sofa, so it says a first name and nothing else about anyone. */
 export const firstName = (n: string) => n.trim().split(/\s+/)[0]
 
-const tints = ['pink', 'yellow', 'mint', 'sky']
+const tints = ['wine', 'brass', 'green', 'teal']
 export function Screen() {
   const i = useI18n(), { t } = i, { s } = useStaff(), today = s.bookings.filter(b => b.date === s.today)
   return (

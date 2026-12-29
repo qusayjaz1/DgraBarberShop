@@ -12,7 +12,7 @@ import { useDayName } from './parts.tsx'
 /** One barber's own page: the link a barber hands to their clients. */
 export function With({ b }: { b: PublicBarber }) {
   const i = useI18n(), { t } = i, { config: c } = useShop(), dayName = useDayName(), free = c.nextFree[b.id], stars = c.ratings[b.id], money = (n: number) => i.money(n, c.settings.currency), name = i.of(b)
-  const services = c.services.filter(s => !b.serviceIds || b.serviceIds.includes(s.id)), photos = c.photos.filter(p => p.barberId === b.id), reviews = c.reviews.filter(r => r.barberId === b.id && r.text).slice(0, 4), tint = ['pink', 'yellow', 'mint', 'sky'][c.barbers.indexOf(b) % 4]
+  const services = c.services.filter(s => !b.serviceIds || b.serviceIds.includes(s.id)), photos = c.photos.filter(p => p.barberId === b.id), reviews = c.reviews.filter(r => r.barberId === b.id && r.text).slice(0, 4), tint = ['wine', 'brass', 'green', 'teal'][c.barbers.indexOf(b) % 4]
   return (
     <>
       <section className="chair">

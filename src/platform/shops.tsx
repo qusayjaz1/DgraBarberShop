@@ -3,7 +3,6 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import type { ShopCard } from '../../shared/types.ts'
 import { arrange, howFar, type SortBy, type Spot } from '../../shared/find.ts'
 import { addDays, hhmm } from '../../shared/time.ts'
-import { tileOf } from '../heads.ts'
 import { api } from '../lib/api.ts'
 import { favourites, usePoll } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
@@ -44,17 +43,18 @@ export function Shops() {
   )
 }
 
-/** A shop as you would see it from the street: who stands in the window, and a pole by the door that turns when it is open. */
+const walls = ['wine', 'teal', 'brass', 'green', 'plum']
+/** A shop as you would see it from the street in the evening: the light is on when it is open, its team stands in the window, and the pole by the door turns. */
 function Front({ x, here, fav, onFav }: { x: ShopCard; here: Spot | null; fav: boolean; onFav: () => void }) {
   const i = useI18n(), { t } = i, day = useDay(), km = howFar(x, here), money = (n: number) => i.money(n, x.currency), panes = [...x.faces.slice(0, 3).map(f => ({ face: f, art: '' })), ...x.art.map(art => ({ face: null, art }))].slice(0, 3)
   return (
-    <li className={x.open ? 'front' : 'front shut'}>
+    <li className={x.open ? 'front' : 'front shut'} style={{ '--wall': `var(--${walls[[...x.id].reduce((n, c) => n + c.charCodeAt(0), 0) % walls.length]})` } as React.CSSProperties}>
       <Link to="home" at={{ shop: x.id }} className="front-link">
-        <span className="front-window"><MiniPole on={x.open} />{panes.map(({ face, art }, k) => <span key={k} className={`front-pane tint-${['pink', 'yellow', 'mint'][k]}`} style={art ? { background: tileOf(art) } : undefined}>{face ? face.photo ? <img src={face.photo} alt="" loading="lazy" /> : <b aria-hidden="true">{[...i.of(face)][0]}</b> : <CutPic cut={{ art }} />}</span>)}</span>
-        <span className="front-name"><b>{i.of(x)}</b>{x.rating.count > 0 && <span className="front-stars num"><Star size={16} aria-hidden="true" /><span className="sr">{t('star', { n: x.rating.average })}</span><span aria-hidden="true">{x.rating.average}</span> <small>({x.rating.count})</small></span>}</span>
+        <span className="front-window"><MiniPole on={x.open} />{panes.map(({ face, art }, k) => <span key={k} className="front-pane">{face ? face.photo ? <img src={face.photo} alt="" loading="lazy" /> : <b aria-hidden="true">{[...i.of(face)][0]}</b> : <CutPic cut={{ art }} />}</span>)}</span>
+        <span className="front-say"><span className="front-name"><b>{i.of(x)}</b>{x.rating.count > 0 && <span className="front-stars num"><Star size={16} aria-hidden="true" /><span className="sr">{t('star', { n: x.rating.average })}</span><span aria-hidden="true">{x.rating.average}</span> <small>({x.rating.count})</small></span>}</span>
         <span className="muted">{[i.text(x, 'area'), km !== null && t('kmAway', { n: km < 10 ? km.toFixed(1) : Math.round(km) }), x.from > 0 && t('fromPrice', { n: money(x.from) })].filter(Boolean).join(t('comma'))}</span>
+        <span className="front-tags"><span className={x.open ? 'status status-open' : 'status status-cancelled'}>{t(x.open ? 'openNow' : 'closed')}</span>{x.queue.open && <span className="status status-done num">{t('nWaiting', { n: x.queue.waiting })}</span>}{x.weddingFrom > 0 && <span className="status status-groom num">{t('weddingFrom', { n: money(x.weddingFrom) })}</span>}</span></span>
         <span className="front-next">{x.next ? <><span>{t('nextFree')}</span> <b className="num">{day(x.next.date, x.today)} <bdi>{hhmm(x.next.start)}</bdi></b></> : t('noFree')}</span>
-        <span className="front-tags"><span className={x.open ? 'status' : 'status status-cancelled'}>{t(x.open ? 'openNow' : 'closed')}</span>{x.queue.open && <span className="status status-done num">{t('nWaiting', { n: x.queue.waiting })}</span>}{x.weddingFrom > 0 && <span className="status status-groom num">{t('weddingFrom', { n: money(x.weddingFrom) })}</span>}</span>
       </Link>
       <button type="button" className="icon-btn front-fav" aria-pressed={fav} aria-label={t('favouriteOf', { n: i.of(x) })} onClick={onFav}><Heart size={20} /></button>
     </li>

@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Globe, X } from 'lucide-react'
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import type { FadeHeight } from '../shared/types.ts'
 import { langOf, langs } from '../shared/lang.ts'
-import { drawHead, drawProduct } from './heads.ts'
 import { useI18n } from './lib/i18n.tsx'
 import { go, href, type At, type Page } from './lib/router.ts'
+import { bigHead, goodsPicture, headPicture } from './pictures.ts'
 
 export const ease = [.2, .7, .2, 1] as const
 
@@ -99,18 +99,19 @@ export function useRun() {
 /** A barber pole the size of a word. It turns while the shop is open, as the real one does. */
 export const MiniPole = ({ on }: { on: boolean }) => <span className={on ? 'mini-pole on' : 'mini-pole'} aria-hidden="true"><i /></span>
 
-const tints = ['yellow', 'sky', 'pink', 'mint']
+const tints = ['brass', 'teal', 'wine', 'green']
 /** A person as a small tile from the wall: their photo, or their initial on one of its colours. */
 export function Face({ name, photo, size = 44 }: { name: string; photo?: string; size?: number }) {
   return photo ? <img className="face" src={photo} alt="" width={size} height={size} loading="lazy" /> : <span className={`face tint-${tints[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 4]}`} style={{ width: size, height: size, fontSize: size * .44 }} aria-hidden="true">{[...name][0]}</span>
 }
 
-/** One picture from the haircut wall: the shop's photo, or the drawing. */
-export function CutPic({ cut, fade = '' }: { cut: { art: string; photo?: string }; fade?: FadeHeight | '' }) {
-  const id = 'h' + useId().replace(/\W/g, ''), inner = useMemo(() => cut.photo ? '' : drawHead(cut.art, id, fade), [cut.art, cut.photo, fade, id])
-  return cut.photo ? <img className="cut-photo" src={cut.photo} alt="" loading="lazy" /> : <svg className="head" viewBox="0 0 200 230" preserveAspectRatio="xMidYMax meet" aria-hidden="true" dangerouslySetInnerHTML={{ __html: inner }} />
+/** One picture from the haircut wall: the shop's photo, or one of ours. `big` is for the stage, where it is drawn twice as fine. */
+export function CutPic({ cut, fade = '', big }: { cut: { art: string; photo?: string }; fade?: FadeHeight | ''; big?: boolean }) {
+  if (cut.photo) return <img className="cut-photo" src={cut.photo} alt="" loading="lazy" />
+  const src = headPicture(cut.art, fade), fine = big && !fade && bigHead(cut.art)
+  return <img className="head" src={src} srcSet={fine ? `${src} 440w, ${fine} 800w` : undefined} sizes={fine ? '(max-width: 960px) 80vw, 480px' : undefined} width={440} height={510} alt="" loading={big ? 'eager' : 'lazy'} draggable={false} />
 }
-export const ProductPic = ({ photo, n }: { photo?: string; n: number }) => photo ? <img className="cut-photo" src={photo} alt="" loading="lazy" /> : <svg className="head" viewBox="0 10 200 220" aria-hidden="true" dangerouslySetInnerHTML={{ __html: drawProduct(n) }} />
+export const ProductPic = ({ photo, n }: { photo?: string; n: number }) => <img className={photo ? 'cut-photo' : 'good-shot'} src={photo || goodsPicture(n)} alt="" loading="lazy" />
 
 /** English first, then Arabic and Hebrew, each written in its own script. */
 export function LangPicker() {

@@ -27,7 +27,7 @@ void main() {
   vec3 c = base * (.20 + 1.9 * lit * warm + .55 * around * cool) * shade;
   c += mix(front ? vec3(.13, .13, .26) : vec3(.26, .06, .05), base * 1.7, max(metal, hem * .2)) * (shine * 1.35 + broad * .14) * warm * shade + mix(vec3(.10, .13, .30), base, metal) * pow(around, 3.) * .9 * cool + edge * vec3(.20, .08, .07);
   c *= mix(.16, 1., light.y) * (1. - .28 * dot(p.xy / vec2(view.x, 1.), p.xy / vec2(view.x, 1.)) * step(abs(p.z), .5) * .8);
-  c = c / (1. + c * mix(.35, mix(5., 1.9, max(metal, hem)), view.z)); // calmer once it moves, so the folds that rush past never flicker
+  c = c / (1. + c * mix(.35, 6., view.z)); // calmer once it moves, so the folds that rush past never flicker
    gl_FragColor = vec4(pow(c, vec3(1. / 2.2)), 1.);
 }`
 
