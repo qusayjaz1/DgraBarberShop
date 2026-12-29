@@ -1,5 +1,5 @@
 import './staff.css'
-import { Banknote, CalendarDays, Ellipsis, LogOut, MessageSquare, Scissors, ShoppingBag, Store, Users } from 'lucide-react'
+import { Banknote, CalendarDays, Clock3, Ellipsis, Gem, LogOut, MessageSquare, Scissors, ShoppingBag, Store, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, setToken } from '../lib/api.ts'
 import { useShop } from '../lib/data.tsx'
@@ -12,6 +12,7 @@ import { BookingSheet } from './booking-sheet.tsx'
 import { Calendar } from './calendar.tsx'
 import { Clients } from './clients.tsx'
 import { Counter } from './counter.tsx'
+import { Me } from './me.tsx'
 import { Messages } from './messages.tsx'
 import { Money } from './money.tsx'
 import { Screen as Tv } from './screen.tsx'
@@ -19,6 +20,7 @@ import { signedIn, signOut, useSession } from './session.ts'
 import { Shop } from './shop.tsx'
 import { StaffProvider, useStaff } from './state.tsx'
 import { Today } from './today.tsx'
+import { StaffWeddings } from './weddings.tsx'
 
 export default function Staff() {
   const { signed, version } = useSession(), { t } = useI18n(), { config: c } = useShop()
@@ -28,24 +30,24 @@ export default function Staff() {
   return <StaffProvider key={version} fallback={<div className="splash"><Mark size={72} /></div>}><Frame /></StaffProvider>
 }
 
-const nav: { page: Page; word: Word; icon: typeof Users; owner?: boolean }[] = [
-  { page: 'staff', word: 'today', icon: Scissors }, { page: 'staff-calendar', word: 'calendar', icon: CalendarDays }, { page: 'staff-clients', word: 'clients', icon: Users }, { page: 'staff-counter', word: 'counter', icon: ShoppingBag }, { page: 'staff-money', word: 'money', icon: Banknote },
+const nav: { page: Page; word: Word; icon: typeof Users; owner?: boolean; barber?: boolean }[] = [
+  { page: 'staff', word: 'today', icon: Scissors }, { page: 'staff-calendar', word: 'calendar', icon: CalendarDays }, { page: 'staff-clients', word: 'clients', icon: Users }, { page: 'staff-me', word: 'myDesk', icon: Clock3, barber: true }, { page: 'staff-weddings', word: 'weddings', icon: Gem }, { page: 'staff-counter', word: 'counter', icon: ShoppingBag }, { page: 'staff-money', word: 'money', icon: Banknote },
   { page: 'staff-messages', word: 'messages', icon: MessageSquare, owner: true }, { page: 'staff-shop', word: 'shop', icon: Store, owner: true },
 ]
-const screens: Partial<Record<Page, () => React.ReactNode>> = { staff: Today, 'staff-calendar': Calendar, 'staff-clients': Clients, 'staff-money': Money, 'staff-counter': Counter, 'staff-messages': Messages, 'staff-shop': Shop }
+const screens: Partial<Record<Page, () => React.ReactNode>> = { staff: Today, 'staff-calendar': Calendar, 'staff-clients': Clients, 'staff-money': Money, 'staff-counter': Counter, 'staff-messages': Messages, 'staff-shop': Shop, 'staff-me': Me, 'staff-weddings': StaffWeddings }
 
 function Frame() {
   const i = useI18n(), { t } = i, page = usePage(), { s, owner, opened } = useStaff(), [more, setMore] = useState(false)
-  const items = nav.filter(n => owner || !n.owner), current = items.some(n => n.page === page) ? page : 'staff', Screen = screens[current]!
-  const me = s.barbers.find(b => b.id === s.session.barberId), pending = s.reviews.filter(r => r.status === 'pending').length
-  const item = (n: typeof nav[number], onGo?: () => void) => <Link key={n.page} to={n.page} onGo={onGo} aria-current={n.page === current ? 'page' : undefined}><n.icon size={20} /><span>{t(n.word)}</span>{n.page === 'staff-shop' && pending > 0 && <em className="num">{pending}</em>}</Link>
+  const items = nav.filter(n => owner ? !n.barber : !n.owner).filter(n => n.page !== 'staff-weddings' || s.weddings.length > 0 || (owner ? s.packages.length > 0 : s.barbers.find(b => b.id === s.session.barberId)?.weddings)), current = items.some(n => n.page === page) ? page : 'staff', Screen = screens[current]!
+  const me = s.barbers.find(b => b.id === s.session.barberId), badges: Partial<Record<Page, number>> = { 'staff-shop': s.reviews.filter(r => r.status === 'pending').length, 'staff-weddings': s.weddings.filter(w => w.status === 'new' && w.date >= s.today).length }
+  const item = (n: typeof nav[number], onGo?: () => void) => <Link key={n.page} to={n.page} onGo={onGo} aria-current={n.page === current ? 'page' : undefined}><n.icon size={20} /><span>{t(n.word)}</span>{!!badges[n.page] && <em className="num">{badges[n.page]}</em>}</Link>
   const out = <button type="button" onClick={signOut}><LogOut size={18} className="flip" />{t('signOut')}</button>
   if (page === 'staff-screen' && owner) return <Tv />
   return (
     <div className="desk-frame">
       <aside className="side"><Link to="home" className="logo"><Wordmark name={i.text(s.settings, 'shopName')} size={24} /></Link><nav>{items.map(n => item(n))}</nav>
         <div className="side-end"><span className="side-me"><Face name={owner ? t('owner') : i.of(me)} photo={me?.photo} size={32} />{owner ? t('owner') : i.of(me)}</span><LangPicker />{out}</div></aside>
-      <main className="desk-main" key={current}><Screen /></main>
+      <main className="desk-main" key={current}>{!s.live && <p className="notice">{t('waitingNote')}</p>}<Screen /></main>
       <nav className="tabbar">{items.slice(0, 4).map(n => item(n))}<button type="button" onClick={() => setMore(true)} aria-current={items.slice(4).some(n => n.page === current) ? 'page' : undefined}><Ellipsis size={20} /><span>{t('more')}</span></button></nav>
       {more && <Sheet title={t('more')} onClose={() => setMore(false)}><div className="more-list">{items.slice(4).map(n => item(n, () => setMore(false)))}<LangPicker />{out}</div></Sheet>}
       {opened && <BookingSheet key={opened} />}

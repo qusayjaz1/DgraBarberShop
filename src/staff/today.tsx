@@ -2,7 +2,7 @@ import { motion } from 'motion/react'
 import { Ban, CalendarPlus, UserPlus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Booking, QueueEntry, StaffBarber } from '../../shared/types.ts'
-import { hoursFor } from '../../shared/slots.ts'
+import { dayFor } from '../../shared/slots.ts'
 import { weekday } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Status } from '../customer/my.tsx'
@@ -35,8 +35,8 @@ export function Today() {
 const HOUR = 148
 /** The day as one lane per chair, with the hours running along it and a red line at now. */
 function Board({ team, list }: { team: StaffBarber[]; list: Booking[] }) {
-  const i = useI18n(), { t } = i, { s, open } = useStaff(), box = useRef<HTMLDivElement>(null), day = s.settings.hours[weekday(s.today)], blocks = s.blocks.filter(b => b.date === s.today)
-  const first = Math.floor(Math.min(day.closed ? 540 : day.open, ...list.map(b => b.start)) / 60), last = Math.ceil(Math.max(day.closed ? 1080 : day.close, ...list.map(b => b.end)) / 60)
+  const i = useI18n(), { t } = i, { s, open } = useStaff(), box = useRef<HTMLDivElement>(null), day = s.settings.dates.find(d => d.date === s.today) ?? s.settings.hours[weekday(s.today)], open24 = team.map(b => dayFor(s, b, s.today)).filter(h => h !== null), blocks = s.blocks.filter(b => b.date === s.today)
+  const first = Math.floor(Math.min(day.closed ? 540 : day.open, ...open24.map(h => h.start), ...list.map(b => b.start)) / 60), last = Math.ceil(Math.max(day.closed ? 1080 : day.close, ...open24.map(h => h.end), ...list.map(b => b.end)) / 60)
   const x = (m: number) => (Math.min(last * 60, Math.max(first * 60, m)) - first * 60) / 60 * HOUR, now = s.now >= first * 60 && s.now <= last * 60
   useEffect(() => { box.current?.scrollTo({ left: (i.rtl ? -1 : 1) * Math.max(0, x(s.now) - 120) }) }, [i.rtl])
   return (
@@ -44,12 +44,12 @@ function Board({ team, list }: { team: StaffBarber[]; list: Booking[] }) {
       <div className="board-in" style={{ '--track': (last - first) * HOUR + 'px', '--hour': HOUR + 'px' } as React.CSSProperties}>
         <div className="lane-hours" aria-hidden="true">{Array.from({ length: last - first }, (_, k) => <span key={k} className="num" style={{ insetInlineStart: k * HOUR }}>{i.time((first + k) * 60)}</span>)}</div>
         {team.map(b => {
-          const mine = list.filter(z => z.barberId === b.id), h = hoursFor(s, b, s.today), on = mine.find(z => z.status === 'inChair'), next = mine.find(z => z.status === 'booked')
+          const mine = list.filter(z => z.barberId === b.id), h = dayFor(s, b, s.today), on = mine.find(z => z.status === 'inChair'), next = mine.find(z => z.status === 'booked')
           return (
             <div key={b.id} className="lane">
               <LaneHead b={b} on={on} next={next} />
               <div className="lane-track">
-                {(h ? [[first * 60, h.start], [h.end, last * 60]] : [[first * 60, last * 60]]).filter(([a, z]) => z > a).map(([a, z]) => <i key={a} className="lane-off" style={{ insetInlineStart: x(a), inlineSize: x(z) - x(a) }} />)}
+                {(h ? [[first * 60, h.start], ...(h.rest ? [[h.rest.start, h.rest.end]] : []), [h.end, last * 60]] : [[first * 60, last * 60]]).filter(([a, z]) => z > a).map(([a, z]) => <i key={a} className="lane-off" style={{ insetInlineStart: x(a), inlineSize: x(z) - x(a) }} />)}
                 {now && <i className="lane-now" style={{ insetInlineStart: x(s.now) }} />}
                 {blocks.filter(z => !z.barberId || z.barberId === b.id).map(z => x(z.end) > x(z.start) && <span key={z.id} className="lane-block" style={{ insetInlineStart: x(z.start), inlineSize: x(z.end) - x(z.start) - 2 }}><bdi>{z.reason || t('blocked')}</bdi></span>)}
                 {mine.map(z => <button key={z.id} type="button" className={`lane-item is-${z.status}`} style={{ insetInlineStart: x(z.start), inlineSize: Math.max(44, x(z.end) - x(z.start) - 2) }} onClick={() => open(z)}><b><bdi>{z.name}</bdi></b><small className="num">{i.time(z.start)}{t('comma')}{i.names(z.items)}</small></button>)}

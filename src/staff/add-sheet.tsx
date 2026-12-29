@@ -3,19 +3,20 @@ import { onWall } from '../../shared/cuts.ts'
 import { hhmm, minutes } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Area, Button, Field, Select, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
+import { useAsk } from './hours.tsx'
 import { useStaff } from './state.tsx'
 
 export type AddKind = 'booking' | 'queue' | 'block'
-export function AddSheet({ kind, onClose, at }: { kind: AddKind; onClose: () => void; at?: { date: string; start: number; barberId: string } }) {
-  const i = useI18n(), { t } = i, { s, owner, act } = useStaff(), run = useRun(), toast = useToast(), team = s.barbers.filter(b => b.active), step = s.settings.slotMinutes, cuts = onWall(s.styles, s.services)
+export function AddSheet({ kind, onClose, at, barber }: { kind: AddKind; onClose: () => void; /** Whose time off it starts with. */ barber?: string; at?: { date: string; start: number; barberId: string } }) {
+  const i = useI18n(), { t } = i, { s, owner, act } = useStaff(), run = useRun(), toast = useToast(), ask = useAsk(), team = s.barbers.filter(b => b.active), step = s.settings.slotMinutes, cuts = onWall(s.styles, s.services)
   const [mode, setMode] = useState(kind), [name, setName] = useState(''), [phone, setPhone] = useState(''), [note, setNote] = useState(''), [ids, setIds] = useState<string[]>([]), [notify, setNotify] = useState(false), [styleId, setStyle] = useState(''), [weeks, setWeeks] = useState('0'), [times, setTimes] = useState('8')
   const [date, setDate] = useState(at?.date ?? s.today), [time, setTime] = useState(hhmm(Math.min(1425, at?.start ?? Math.ceil(s.now / step) * step))), [end, setEnd] = useState(hhmm(Math.min(1439, (at?.start ?? Math.ceil(s.now / step) * step) + 60))), [whole, setWhole] = useState(false), [until, setUntil] = useState(at?.date ?? s.today)
-  const [barberId, setBarber] = useState(owner ? at?.barberId ?? (kind === 'booking' ? team[0]?.id ?? '' : kind === 'queue' ? 'any' : '') : s.session.barberId)
+  const [barberId, setBarber] = useState(owner ? at?.barberId ?? barber ?? (kind === 'booking' ? team[0]?.id ?? '' : kind === 'queue' ? 'any' : '') : s.session.barberId)
   const matches = name.length > 1 || phone.length > 3 ? s.customers.filter(c => (name.length > 1 && c.name.toLowerCase().includes(name.toLowerCase())) || (phone.length > 3 && c.phone.replace(/\D/g, '').includes(phone.replace(/\D/g, '')))).filter(c => c.name !== name || c.phone !== phone).slice(0, 4) : []
   const submit = () => run(async () => {
     if (mode === 'block') {
-      const r = await act('POST', 'staff/blocks', { date, until: until > date ? until : date, barberId, start: whole ? 0 : minutes(time), end: whole ? 1440 : minutes(end), reason: note }, t('blocked'))
-      if (r.affected) toast(t('blockAffects', { n: r.affected }), true)
+      const body = { ask: true, date, until: until > date ? until : date, barberId, start: whole ? 0 : minutes(time), end: whole ? 1440 : minutes(end), reason: note }
+      if (!await ask.send('POST', 'staff/blocks', body, t('blocked'), onClose)) return
     } else if (mode === 'queue') await act('POST', 'staff/queue', { name, phone, serviceIds: ids, barberId: barberId || 'any', lang: i.lang }, t('added'))
     else {
       const r = await act('POST', 'staff/bookings', { name, phone, serviceIds: ids, styleId, barberId, date, start: minutes(time), note, notify, lang: i.lang, ...(Number(weeks) ? { repeat: { weeks: Number(weeks), times: Number(times) } } : {}) }, t('added'))
@@ -40,6 +41,7 @@ export function AddSheet({ kind, onClose, at }: { kind: AddKind; onClose: () => 
         {mode === 'booking' && <><Area label={t('note')} hint={t('optional')} rows={2} value={note} onChange={setNote} max={200} auto />{s.smsOn && phone && <Toggle label={t('sendConfirm')} on={notify} onChange={setNotify} />}</>}
         <div className="row end"><Button kind="line" onClick={onClose}>{t('cancel')}</Button><Button type="submit" busy={run.busy} disabled={mode !== 'block' && (!name.trim() || !ids.length)}>{t(mode === 'block' ? 'blockTime' : 'add')}</Button></div>
       </form>
+      {ask.sheet}
     </Sheet>
   )
 }

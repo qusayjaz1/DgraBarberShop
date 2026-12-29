@@ -49,7 +49,7 @@ function Statement({ r, from, money, reload }: { r: Report; from: string; money:
   return (
     <div className="money-cols">
       <section><h2>{t('kept')}</h2>
-        <dl className="receipt">{line(t('revenue'), r.revenue)}{line(t('productsSold'), r.products)}{line(t('productCost'), r.productCost, true)}{line(t('barberPay'), share, true)}{line(t('expenses'), r.expenses, true)}<div className="sum"><dt>{t('kept')}</dt><dd className="num">{r.kept < 0 ? less(-r.kept) : money(r.kept)}</dd></div></dl>
+        <dl className="receipt">{line(t('revenue'), r.revenue)}{line(t('productsSold'), r.products)}{r.deposits > 0 && line(t('depositsKept'), r.deposits)}{line(t('productCost'), r.productCost, true)}{line(t('barberPay'), share, true)}{line(t('expenses'), r.expenses, true)}<div className="sum"><dt>{t('kept')}</dt><dd className="num">{r.kept < 0 ? less(-r.kept) : money(r.kept)}</dd></div></dl>
         <h2 className="later">{t('howPaid')}</h2>
         <ul className="ranks">{(['cash', 'card', 'transfer'] as const).map(m => <li key={m}><span>{t(m)}</span><span className="num">{money(r.byMethod[m])}</span><i><motion.b initial={{ scaleX: 0 }} animate={{ scaleX: r.byMethod[m] / Math.max(1, taken) }} transition={{ duration: .5, ease }} /></i></li>)}</ul><p className="muted small">{t('howPaidNote')}</p>
         <h2 className="later">{t('giftCards')}</h2><dl className="receipt">{line(t('sold'), r.giftSold)}{line(t('onGift'), r.giftUsed)}{line(t('giftOpen'), unspent)}</dl></section>

@@ -17,7 +17,7 @@ export function My() {
   const find = useCallback(async (code: string, phone: string) => { const r = await api<CustomerBooking>('POST', 'my/find', { code, phone }); tickets.add({ code: r.booking.code, phone }); setFound(r) }, [])
   useEffect(() => {
     if (start.code) find(start.code, start.phone ?? '').catch(e => toast(error(e), true))
-    void Promise.all(tickets.all().map(x => api<CustomerBooking>('POST', 'my/find', x).catch(e => { if (e.message === 'notFound') tickets.drop(x.code); return null }))).then(l => setMine(l.filter(x => x !== null)))
+    void Promise.all(tickets.here().filter(x => !x.wedding).map(x => api<CustomerBooking>('POST', 'my/find', { code: x.code, phone: x.phone }).catch(e => { if (e.message === 'notFound') tickets.drop(x.code); return null }))).then(l => setMine(l.filter(x => x !== null)))
   }, [])
   const onChange = (r: CustomerBooking) => { setFound(r); setMine(l => l.map(x => x.booking.code === r.booking.code ? r : x)) }
   if (found) return <Mine key={found.booking.code} data={found} onChange={onChange} onBack={() => setFound(null)} />

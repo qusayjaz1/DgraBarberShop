@@ -1,9 +1,9 @@
 import { ArrowRight, AtSign, MapPin, Phone, Star } from 'lucide-react'
-import { hhmm, weekday } from '../../shared/time.ts'
+import { addDays, hhmm, weekday } from '../../shared/time.ts'
 import { useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
 import { go } from '../lib/router.ts'
-import { Button, CutPic, ProductPic, Rolling } from '../ui.tsx'
+import { Button, CutPic, Link, ProductPic, Rolling } from '../ui.tsx'
 import { tileOf } from '../heads.ts'
 import { useDayName } from './parts.tsx'
 
@@ -11,8 +11,8 @@ export const Stars = ({ n }: { n: number }) => { const { t } = useI18n(); return
 
 export function Home() {
   const i = useI18n(), { t } = i, { config: c } = useShop(), s = c.settings, dayName = useDayName()
-  const today = s.hours[weekday(c.today)], open = !today.closed && c.now >= today.open && c.now < today.close, order = Array.from({ length: 7 }, (_, k) => (weekday(c.today) + k) % 7)
-  const dayOf = (k: number) => i.date(`2026-02-${String(k + 1).padStart(2, '0')}`, { weekday: 'long' })
+  const dayOn = (d: string) => s.dates.find(x => x.date === d) ?? s.hours[weekday(d)], today = dayOn(c.today), open = !today.closed && c.now >= today.open && c.now < today.close, order = Array.from({ length: 7 }, (_, k) => addDays(c.today, k))
+  const dayOf = (d: string) => i.date(d, { weekday: 'long' })
   const next = Object.values(c.nextFree).filter(x => x !== null).sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)[0]
   const when = !next ? t('noFree') : next.date === c.today ? t('nextChair', { t: hhmm(next.start) }) : t('nextChairDay', { d: dayName(next.date), t: hhmm(next.start) })
   return (
@@ -44,11 +44,16 @@ export function Home() {
         <h2>{t('team')}</h2>
         <ul className="team" style={{ '--n': Math.min(4, Math.max(3, c.barbers.length)) } as React.CSSProperties}>{c.barbers.map((b, k) => { const free = c.nextFree[b.id]; return (
           <li key={b.id}><div className={`team-pic tint-${['pink', 'yellow', 'mint', 'sky'][k % 4]}`}>{b.photo ? <img src={b.photo} alt="" loading="lazy" /> : <span aria-hidden="true">{[...i.of(b)][0]}</span>}</div>
-            <h3>{i.of(b)}</h3><p className="muted">{i.text(b, 'specialty')}</p>
+            <h3><Link to="with" at={{ id: b.id }}>{i.of(b)}</Link></h3><p className="muted">{i.text(b, 'specialty')}</p>{c.ratings[b.id]?.count > 0 && <p className="team-stars num"><Star size={15} aria-hidden="true" />{t('reviewsCount', { a: c.ratings[b.id].average, n: c.ratings[b.id].count })}</p>}
             <p className="num">{free ? <>{t('nextFree')} <b>{dayName(free.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{hhmm(free.start)}</bdi></b></> : t('noFree')}</p>
             <Button kind="line" disabled={!free} onClick={() => go('book', { barberId: b.id })}>{t('bookWith', { n: i.of(b) })}</Button></li>
         ) })}</ul>
       </div></section>
+
+      {c.packages.length > 0 && <section className="band wed"><div className="wrap split">
+        <div><h2>{t('groomTitle')}</h2><p>{t('groomLead')}</p><Button onClick={() => go('weddings')}>{t('askPrice')}</Button></div>
+        <ul className="price-list">{c.packages.map(p => <li key={p.id}><button type="button" onClick={() => go('weddings', { packageId: p.id })}><span className="price-name">{i.of(p)}</span><span className="muted num">{t('forPeople', { n: p.people })}</span><strong className="num">{i.money(p.price, s.currency)}</strong><ArrowRight size={18} className="flip" /></button></li>)}</ul>
+      </div></section>}
 
       {c.products.length > 0 && <section className="band"><div className="wrap">
         <h2>{t('shelf')}</h2><p className="muted">{t('shelfHint')}</p>
@@ -69,7 +74,7 @@ export function Home() {
             {s.phone && <li><Phone size={20} /><a href={'tel:' + s.phone.replace(/[^\d+]/g, '')}><bdi dir="ltr">{s.phone}</bdi></a></li>}
             {s.instagram && <li><AtSign size={20} /><a href={'https://instagram.com/' + s.instagram} target="_blank" rel="noreferrer"><bdi dir="ltr">{s.instagram}</bdi></a></li>}
           </ul></div>
-        <div><h3>{t('hours')}</h3><dl className="hours">{order.map((k, n) => { const h = s.hours[k]; return <div key={k} className={n === 0 ? 'now' : ''}><dt>{n === 0 ? dayOf(k) + t('comma') + t('today') : dayOf(k)}</dt><dd className="num">{h.closed ? t('closed') : <bdi dir="ltr">{hhmm(h.open)}–{hhmm(h.close)}</bdi>}</dd></div> })}</dl></div>
+        <div><h3>{t('hours')}</h3><dl className="hours">{order.map((k, n) => { const h = dayOn(k); return <div key={k} className={n === 0 ? 'now' : ''}><dt>{n === 0 ? dayOf(k) + t('comma') + t('today') : dayOf(k)}</dt><dd className="num">{h.closed ? t('closed') : <bdi dir="ltr">{hhmm(h.open)}–{hhmm(h.close)}</bdi>}</dd></div> })}</dl></div>
       </div></section>
     </>
   )

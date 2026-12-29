@@ -7,4 +7,12 @@ export const counts: Partial<Record<Word, Record<Lang, Partial<Record<Intl.LDMLP
   loyaltyLeft: { en: { one: '1 more visit to a free cut' }, ar: { one: 'زيارة واحدة حتى الحلاقة المجانية', two: 'زيارتان حتى الحلاقة المجانية', many: '{n} زيارة حتى الحلاقة المجانية', other: '{n} زيارة حتى الحلاقة المجانية' }, he: { one: 'עוד ביקור אחד לתספורת חינם' } },
   blockAffects: { en: { one: '1 booking is inside this time. Move or cancel it.' }, ar: { one: 'حجز واحد ضمن هذا الوقت. انقله أو ألغه.', two: 'حجزان ضمن هذا الوقت. انقلهما أو ألغهما.', many: '{n} حجزاً ضمن هذا الوقت. انقلها أو ألغها.', other: '{n} حجز ضمن هذا الوقت. انقلها أو ألغها.' }, he: { one: 'תור אחד נופל בזמן הזה. צריך להזיז או לבטל אותו.' } },
   everyWeeks: { en: {}, ar: { two: 'كل أسبوعين', many: 'كل {n} أسبوعاً', other: 'كل {n} أسبوع' }, he: { two: 'כל שבועיים' } },
+  nShops: { en: { one: '1 shop' }, ar: { one: 'محل واحد', two: 'محلان', many: '{n} محلاً', other: '{n} محل' }, he: { one: 'מספרה אחת' } },
+  nBarbers: { en: { one: '1 barber' }, ar: { one: 'حلاق واحد', two: 'حلاقان', many: '{n} حلاقاً', other: '{n} حلاق' }, he: { one: 'ספר אחד' } },
+  nBookings: { en: { one: '1 booking' }, ar: { one: 'حجز واحد', two: 'حجزان', many: '{n} حجزاً', other: '{n} حجز' }, he: { one: 'תור אחד' } },
+  nPeople: { en: { one: '1 person' }, ar: { one: 'شخص واحد', two: 'شخصان', many: '{n} شخصاً', other: '{n} شخص' }, he: { one: 'אדם אחד' } },
+  forPeople: { en: { one: 'for one person' }, ar: { one: 'لشخص واحد', two: 'لشخصين', many: 'لـ {n} شخصاً', other: 'لـ {n} شخص' }, he: { one: 'לאדם אחד' } },
+  affectedTitle: { en: { one: '1 booking is in that time' }, ar: { one: 'حجز واحد في هذا الوقت', two: 'حجزان في هذا الوقت', many: '{n} حجزاً في هذا الوقت', other: '{n} حجز في هذا الوقت' }, he: { one: 'תור אחד נופל בזמן הזה' } },
+  affLeft: { en: { one: '1 booking could not be handed over' }, ar: { one: 'حجز واحد لم يمكن تحويله', two: 'حجزان لم يمكن تحويلهما', many: '{n} حجزاً لم يمكن تحويلها', other: '{n} حجز لم يمكن تحويلها' }, he: { one: 'תור אחד לא הועבר' } },
+  offerClash: { en: { one: '1 booking is already in this time. Move it first, or the groom cannot say yes.' }, ar: { one: 'حجز واحد في هذا الوقت. انقله أولاً وإلا لن يتمكن العريس من الموافقة.', two: 'حجزان في هذا الوقت. انقلهما أولاً وإلا لن يتمكن العريس من الموافقة.', many: '{n} حجزاً في هذا الوقت. انقلها أولاً وإلا لن يتمكن العريس من الموافقة.', other: '{n} حجز في هذا الوقت. انقلها أولاً وإلا لن يتمكن العريس من الموافقة.' }, he: { one: 'תור אחד כבר בזמן הזה. צריך להזיז אותו קודם, אחרת החתן לא יוכל לאשר.' } },
 }

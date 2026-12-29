@@ -70,7 +70,7 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     const cuts = onWall(db.styles, db.services), names = (x: { name: string; nameAr: string; nameHe: string }) => [x.name, x.nameAr, x.nameHe]
     return {
       id: e.id, kind: e.kind, name: s.shopName, nameAr: s.shopNameAr, nameHe: s.shopNameHe, area: s.area, areaAr: s.areaAr, areaHe: s.areaHe, about: s.about, aboutAr: s.aboutAr, aboutHe: s.aboutHe,
-      currency: s.currency, lat: s.lat, lng: s.lng, today: now.date, barbers: team.length, faces: faces.slice(0, 8), from: Math.min(...services.map(x => x.price)),
+      currency: s.currency, lat: s.lat, lng: s.lng, today: now.date, barbers: team.length, faces: faces.slice(0, 8), from: services.length ? Math.min(...services.map(x => x.price)) : 0,
       rating: rated(db.reviews.filter(r => r.status === 'shown')), next, queue: queueSummary(db, now),
       open: team.some(b => { const h = hoursFor(db, b, now.date); return h && now.minute >= h.start && now.minute < h.end }),
       weddingFrom: packages.length ? Math.min(...packages.map(p => p.price)) : 0, art: cuts.slice(0, 3).map(c => c.art),

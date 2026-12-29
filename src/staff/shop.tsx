@@ -1,43 +1,27 @@
-import { ArrowLeft, ArrowRight, Copy, ImagePlus, Pencil, Plus, Printer, Trash2, Tv } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Copy, LocateFixed, Pencil, Plus, Printer, Trash2, Tv } from 'lucide-react'
 import { useState } from 'react'
 import { arts, onWall } from '../../shared/cuts.ts'
 import { langs } from '../../shared/lang.ts'
-import type { DayHours, Lang, Product, Service, Settings, StaffBarber, Style, TemplateKey } from '../../shared/types.ts'
-import { hhmm, minutes } from '../../shared/time.ts'
+import type { Lang, Package, Product, Service, Settings, StaffBarber, Style, TemplateKey } from '../../shared/types.ts'
 import { api, setToken } from '../lib/api.ts'
 import { useI18n, type Word } from '../lib/i18n.tsx'
 import { Area, Button, Confirm, CutPic, Face, Field, ProductPic, Segments, Select, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
 import { tileOf } from '../heads.ts'
 import { Mark, Wordmark } from '../logo.tsx'
-import { go } from '../lib/router.ts'
+import { go, handoff } from '../lib/router.ts'
+import { PackageLine } from '../customer/weddings.tsx'
+import { whereAmI } from '../platform/shops.tsx'
 import { Stars } from '../customer/home.tsx'
-import { AddSheet } from './add-sheet.tsx'
+import { In3, PhotoPick, readPhoto, textsOf, type Texts } from './bits.tsx'
+import { Hours } from './hours.tsx'
 import { bookingUrl, Qr } from './qr.tsx'
 import { useAct, useStaff } from './state.tsx'
 
-const tabs = ['tabCuts', 'tabServices', 'tabProducts', 'tabTeam', 'tabHours', 'tabReviews', 'tabPhotos', 'tabSettings', 'tabShare'] as const
+const tabs = ['tabCuts', 'tabServices', 'tabProducts', 'tabTeam', 'tabHours', 'tabPackages', 'tabReviews', 'tabPhotos', 'tabSettings', 'tabShare'] as const
 export function Shop() {
-  const { t } = useI18n(), [tab, setTab] = useState<typeof tabs[number]>('tabCuts')
-  const Tab = { tabCuts: Cuts, tabServices: Services, tabProducts: Products, tabTeam: Team, tabHours: Hours, tabReviews: Reviews, tabPhotos: Photos, tabSettings: SettingsForm, tabShare: Share }[tab]
+  const { t } = useI18n(), [tab, setTab] = useState<typeof tabs[number]>(() => tabs.find(x => x === handoff.code) ?? 'tabCuts')
+  const Tab = { tabCuts: Cuts, tabServices: Services, tabProducts: Products, tabTeam: Team, tabHours: Hours, tabPackages: Packages, tabReviews: Reviews, tabPhotos: Photos, tabSettings: SettingsForm, tabShare: Share }[tab]
   return <><header className="desk-head"><h1>{t('shop')}</h1></header><Segments label={t('shop')} value={tab} onChange={setTab} options={tabs.map(value => ({ value, label: t(value) }))} /><div className="tab" key={tab}><Tab /></div></>
-}
-
-/** Shrinks a phone photo in the browser before it is sent. */
-async function readPhoto(file: File, max: number): Promise<string> {
-  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('image') }), k = Math.min(1, max / Math.max(bitmap.width, bitmap.height)), c = document.createElement('canvas')
-  c.width = Math.round(bitmap.width * k); c.height = Math.round(bitmap.height * k)
-  const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bitmap, 0, 0, c.width, c.height)
-  return (await api<{ url: string }>('POST', 'owner/images', { data: c.toDataURL('image/jpeg', .82) })).url
-}
-const PhotoPick = ({ label, onFile, busy }: { label: string; onFile: (f: File) => void; busy?: boolean }) => <label className={`btn btn-line filepick ${busy ? 'busy' : ''}`}>{busy ? <span className="spin" /> : <ImagePlus size={18} />}{label}<input type="file" accept="image/*" disabled={busy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f) }} /></label>
-
-type Texts = Record<string, string>
-const suffixes: { suffix: string; word: Word; dir: 'ltr' | 'rtl' }[] = [{ suffix: '', word: 'english', dir: 'ltr' }, { suffix: 'Ar', word: 'arabic', dir: 'rtl' }, { suffix: 'He', word: 'hebrew', dir: 'rtl' }]
-const textsOf = (x: object | null, ...keys: string[]): Texts => Object.fromEntries(keys.flatMap(k => suffixes.map(l => [k + l.suffix, String((x as Record<string, unknown> | null)?.[k + l.suffix] ?? '')])))
-/** One text the customers read, in all three languages. Only the English is needed. */
-function In3({ label, k, value, onChange, required, max }: { label: string; k: string; value: Texts; onChange: (v: Texts) => void; required?: boolean; max?: number }) {
-  const { t } = useI18n()
-  return <div className="in3">{suffixes.map(l => <Field key={l.suffix} label={`${label} (${t(l.word)})`} dir={l.dir} maxLength={max} required={required && !l.suffix} value={value[k + l.suffix] ?? ''} onChange={e => onChange({ ...value, [k + l.suffix]: e.target.value })} />)}</div>
 }
 
 function Cuts() {
@@ -91,27 +75,33 @@ function Team() {
 }
 function BarberSheet({ b, onClose }: { b: StaffBarber | null; onClose: () => void }) {
   const i = useI18n(), { t } = i, { s, act } = useStaff(), run = useRun(), upload = useRun()
-  const [names, setNames] = useState(textsOf(b, 'name', 'specialty')), [f, setF] = useState({ commission: String(b?.commission ?? 50), pin: '' }), [photo, setPhoto] = useState(b?.photo ?? ''), [active, setActive] = useState(b?.active ?? true), [hours, setHours] = useState<DayHours[] | null>(b?.hours ?? null), [ids, setIds] = useState<string[] | null>(b?.serviceIds ?? null)
+  const [names, setNames] = useState(textsOf(b, 'name', 'specialty', 'bio')), [f, setF] = useState({ commission: String(b?.commission ?? 50), pin: '' }), [photo, setPhoto] = useState(b?.photo ?? ''), [active, setActive] = useState(b?.active ?? true), [may, setMay] = useState({ ownsHours: b?.ownsHours ?? true, anyHours: b?.anyHours ?? false, weddings: b?.weddings ?? false }), [ids, setIds] = useState<string[] | null>(b?.serviceIds ?? null)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
-  return <Sheet wide title={b ? i.of(b) : t('addBarber')} onClose={onClose}><form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('PUT', 'owner/barbers/' + (b?.id ?? 'new'), { ...f, ...names, commission: Number(f.commission), photo, active, hours, serviceIds: ids }, t('saved')); onClose() }) }}>
+  return <Sheet wide title={b ? i.of(b) : t('addBarber')} onClose={onClose}><form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('PUT', 'owner/barbers/' + (b?.id ?? 'new'), { ...f, ...names, commission: Number(f.commission), photo, active, ...may, serviceIds: ids }, t('saved')); onClose() }) }}>
     <div className="row"><Face name={names.name || '?'} photo={photo} size={72} /><PhotoPick label={t('uploadPhoto')} busy={upload.busy} onFile={file => void upload(async () => setPhoto(await readPhoto(file, 600)))} />{photo && <Button kind="quiet" onClick={() => setPhoto('')}>{t('remove')}</Button>}</div>
-    <In3 label={t('name')} k="name" value={names} onChange={setNames} required max={40} /><In3 label={t('specialty')} k="specialty" value={names} onChange={setNames} max={60} />
+    <In3 label={t('name')} k="name" value={names} onChange={setNames} required max={40} /><In3 label={t('specialty')} k="specialty" value={names} onChange={setNames} max={60} /><In3 label={t('bio')} k="bio" value={names} onChange={setNames} max={400} long />
     <div className="grid2"><Field label={t('commission')} type="number" min={0} max={100} value={f.commission} onChange={set('commission')} dir="ltr" /><Field label={t('newPin')} type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value.replace(/\D/g, '').slice(0, 12) })} dir="ltr" hint={b?.hasPin ? t('hasPin') : t('noPin')} /></div>
     <Toggle label={t('working')} on={active} onChange={setActive} />
     <Toggle label={t('doesAll')} on={!ids} onChange={v => setIds(v ? null : s.services.map(x => x.id))} />{ids && <div className="row chips">{s.services.map(x => <button key={x.id} type="button" className="chip" aria-pressed={ids.includes(x.id)} onClick={() => setIds(ids.includes(x.id) ? ids.filter(y => y !== x.id) : [...ids, x.id])}>{i.of(x)}</button>)}</div>}
-    <Toggle label={t('ownHours')} on={!!hours} onChange={v => setHours(v ? s.settings.hours : null)} />{hours && <Week value={hours} onChange={setHours} />}
+    <Toggle label={t('mayOwnHours')} on={may.ownsHours} onChange={ownsHours => setMay({ ...may, ownsHours })} /><Toggle label={t('mayAnyHours')} on={may.anyHours} onChange={anyHours => setMay({ ...may, anyHours })} /><Toggle label={t('doesWeddings')} on={may.weddings} onChange={weddings => setMay({ ...may, weddings })} />
     <div className="row end sticky"><Button type="submit" busy={run.busy || upload.busy}>{t('save')}</Button></div></form></Sheet>
 }
 
-function Week({ value, onChange }: { value: DayHours[]; onChange: (h: DayHours[]) => void }) {
-  const i = useI18n(), { t } = i, set = (k: number, v: Partial<DayHours>) => onChange(value.map((h, n) => n === k ? { ...h, ...v } : h)), name = (k: number) => i.date(`2026-02-0${k + 1}`, { weekday: 'long' })
-  return <div className="week-form">{value.map((h, k) => <div key={k}><Toggle label={name(k)} on={!h.closed} onChange={v => set(k, { closed: !v })} />{h.closed ? <span className="muted">{t('closed')}</span> : <span className="row nowrap"><input type="time" step={900} aria-label={`${name(k)} ${t('openFrom')}`} value={hhmm(h.open)} onChange={e => e.target.value && set(k, { open: minutes(e.target.value) })} /><input type="time" step={900} aria-label={`${name(k)} ${t('openTo')}`} value={hhmm(Math.min(1439, h.close))} onChange={e => e.target.value && set(k, { close: minutes(e.target.value) })} /></span>}</div>)}</div>
+function Packages() {
+  const i = useI18n(), { t } = i, { s } = useStaff(), [edit, setEdit] = useState<Package | 'new' | null>(null)
+  return <><p className="muted">{t('packagesLead')}</p>{s.packages.length ? <ul className="rows">{s.packages.map(p => <li key={p.id}><button type="button" className="line" onClick={() => setEdit(p)}><span className="grow"><b>{i.of(p)}</b><PackageLine p={p} currency={s.settings.currency} /></span>{!p.active && <span className="status status-cancelled">{t('hidden')}</span>}<span className="num">{i.money(p.price, s.settings.currency)}</span><Pencil size={16} className="soft-icon" /></button></li>)}</ul> : <p className="empty">{t('noPackages')}</p>}<Button kind="line" onClick={() => setEdit('new')}><Plus size={18} />{t('addPackage')}</Button>{!s.barbers.some(b => b.active && b.weddings) && s.packages.length > 0 && <p className="notice">{t('noWeddingBarber')}</p>}{edit && <PackageSheet p={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}</>
 }
-function Hours() {
-  const i = useI18n(), { t } = i, { s } = useStaff(), act = useAct(), [hours, setHours] = useState(s.settings.hours), [add, setAdd] = useState(false), sorted = s.blocks.filter(b => b.date >= s.today).sort((a, b) => (a.date + hhmm(a.start)).localeCompare(b.date + hhmm(b.start)))
-  const ahead = sorted.filter((b, k) => !b.range || sorted.findIndex(x => x.range === b.range) === k).map(b => ({ ...b, last: b.range ? sorted.filter(x => x.range === b.range).at(-1)!.date : b.date })), short = (d: string) => i.date(d, { weekday: 'short', day: 'numeric', month: 'short' })
-  return <div className="today-cols"><section className="stack"><h2>{t('weekHours')}</h2><Week value={hours} onChange={setHours} /><Button busy={act.busy} disabled={JSON.stringify(hours) === JSON.stringify(s.settings.hours)} onClick={() => act('PUT', 'owner/settings', { hours }, t('saved'))}>{t('save')}</Button></section>
-    <section className="stack"><h2>{t('closures')}</h2>{ahead.length ? <ul className="rows">{ahead.map(b => <li key={b.id} className="line still"><span className="grow"><b>{short(b.date)}{b.last !== b.date && ` – ${short(b.last)}`}</b><small className="num">{b.end - b.start >= 1439 ? t('wholeDay') : <bdi dir="ltr">{hhmm(b.start)}–{hhmm(b.end)}</bdi>}{t('comma')}{b.barberId ? i.of(s.barbers.find(x => x.id === b.barberId)) : t('everyone')}{b.reason && <>{t('comma')}<bdi>{b.reason}</bdi></>}</small></span><button type="button" className="icon-btn" aria-label={t('remove')} onClick={() => act('DELETE', 'staff/blocks/' + (b.range ?? b.id))}><Trash2 size={18} /></button></li>)}</ul> : <p className="empty">{t('noClosures')}</p>}<Button kind="line" onClick={() => setAdd(true)}><Plus size={18} />{t('blockTime')}</Button></section>{add && <AddSheet kind="block" onClose={() => setAdd(false)} />}</div>
+const amounts = ['price', 'people', 'extra', 'minutes', 'extraMinutes', 'travel', 'deposit'] as const, amountWords: Record<typeof amounts[number], Word> = { price: 'price', people: 'peopleIn', extra: 'priceMore', minutes: 'minutesLabel', extraMinutes: 'minutesMore', travel: 'travelCost', deposit: 'deposit' }
+function PackageSheet({ p, onClose }: { p: Package | null; onClose: () => void }) {
+  const i = useI18n(), { t } = i, { act } = useStaff(), run = useRun(), [sure, setSure] = useState(false), [names, setNames] = useState(textsOf(p, 'name', 'text')), [place, setPlace] = useState<Package['place']>(p?.place ?? 'shop'), [active, setActive] = useState(p?.active ?? true)
+  const [f, setF] = useState(() => Object.fromEntries(amounts.map(k => [k, String(p?.[k] ?? { price: '', people: 1, extra: 0, minutes: 60, extraMinutes: 30, travel: 0, deposit: 0 }[k])])) as Record<typeof amounts[number], string>)
+  return <Sheet wide title={p ? i.of(p) : t('addPackage')} onClose={onClose}><form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('PUT', 'owner/packages/' + (p?.id ?? 'new'), { ...names, ...Object.fromEntries(amounts.map(k => [k, Number(f[k]) || 0])), place, active }, t('saved')); onClose() }) }}>
+    <In3 label={t('name')} k="name" value={names} onChange={setNames} required max={60} /><In3 label={t('whatsIn')} k="text" value={names} onChange={setNames} max={300} long />
+    <div><Segments label={t('whereWho')} value={place} onChange={setPlace} options={[{ value: 'shop', label: t('atShop') }, { value: 'away', label: t('atHome') }, { value: 'both', label: t('bothPlaces') }]} /></div>
+    <div className="grid2">{amounts.filter(k => k !== 'travel' || place !== 'shop').map(k => <Field key={k} label={t(amountWords[k])} type="number" inputMode="numeric" min={k === 'people' ? 1 : k === 'minutes' ? 10 : 0} dir="ltr" required value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} />)}</div>
+    <Toggle label={t('active')} on={active} onChange={setActive} />
+    <div className="row between">{p ? <Button kind="quiet" className="bad" onClick={() => setSure(true)}><Trash2 size={16} />{t('remove')}</Button> : <span />}<Button type="submit" busy={run.busy}>{t('save')}</Button></div></form>
+    {sure && p && <Confirm title={i.of(p)} text={t('removeSure')} yes={t('remove')} no={t('keep')} onClose={() => setSure(false)} onYes={async () => { await act('DELETE', 'owner/packages/' + p.id); onClose() }} />}</Sheet>
 }
 
 function Reviews() {
@@ -127,14 +117,15 @@ function Photos() {
 
 type TextKey = 'phone' | 'whatsapp' | 'instagram' | 'mapsUrl' | 'currency' | 'timezone' | 'countryCode' | 'bookingUrl'
 type NumKey = 'slotMinutes' | 'leadMinutes' | 'daysAhead' | 'cancelHours' | 'maxActivePerPhone' | 'loyaltyEvery' | 'remindHours'
-const kinds: TemplateKey[] = ['confirm', 'reminder', 'moved', 'cancelled', 'waitlist', 'queue', 'broadcast']
+const kinds: TemplateKey[] = ['confirm', 'reminder', 'moved', 'cancelled', 'waitlist', 'queue', 'offer', 'broadcast']
 function SettingsForm() {
-  const { t } = useI18n(), { s } = useStaff(), act = useAct(), [f, setF] = useState<Settings>(s.settings), [lang, setLang] = useState<Lang>('en'), { hours: _, ...body } = f
+  const { t } = useI18n(), { s } = useStaff(), act = useAct(), [f, setF] = useState<Settings>(s.settings), [lang, setLang] = useState<Lang>('en'), { hours: _, dates: _d, ...body } = f, place = useRun()
   const text = (k: TextKey, label: Word) => <Field key={k} label={t(label)} value={f[k]} dir="ltr" onChange={e => setF({ ...f, [k]: e.target.value })} />
   const num = (k: NumKey, label: Word) => <Field key={k} label={t(label)} type="number" min={0} dir="ltr" value={String(f[k])} onChange={e => setF({ ...f, [k]: Number(e.target.value) })} />
-  const box = ({ en: 'templates', ar: 'templatesAr', he: 'templatesHe' } as const)[lang], in3 = (k: 'shopName' | 'address' | 'about', label: Word) => <In3 label={t(label)} k={k} value={f as unknown as Texts} onChange={v => setF(v as unknown as Settings)} required={k === 'shopName'} />
+  const box = ({ en: 'templates', ar: 'templatesAr', he: 'templatesHe' } as const)[lang], in3 = (k: 'shopName' | 'address' | 'about' | 'area', label: Word) => <In3 label={t(label)} k={k} value={f as unknown as Texts} onChange={v => setF(v as unknown as Settings)} required={k === 'shopName'} />
   return <><form className="stack settings" onSubmit={e => { e.preventDefault(); void act('PUT', 'owner/settings', body, t('saved')) }}>
-    <section className="stack"><h2>{t('shopDetails')}</h2>{in3('shopName', 'shopName')}{in3('address', 'address')}{in3('about', 'aboutLine')}<p className="muted">{t('emptyShowsEnglish')}</p><div className="grid2">{text('phone', 'phone')}{text('whatsapp', 'whatsappNo')}{text('mapsUrl', 'mapsUrl')}{text('instagram', 'instagram')}{text('bookingUrl', 'link')}{text('currency', 'currency')}{text('countryCode', 'countryCode')}{text('timezone', 'timezone')}</div></section>
+    <section className="stack"><h2>{t('shopDetails')}</h2>{in3('shopName', 'shopName')}{in3('area', 'areaLabel')}{in3('address', 'address')}{in3('about', 'aboutLine')}<p className="muted">{t('emptyShowsEnglish')}</p><div className="grid2">{text('phone', 'phone')}{text('whatsapp', 'whatsappNo')}{text('mapsUrl', 'mapsUrl')}{text('instagram', 'instagram')}{text('bookingUrl', 'link')}{text('currency', 'currency')}{text('countryCode', 'countryCode')}{text('timezone', 'timezone')}</div>
+      <div className="row"><Button kind="line" busy={place.busy} onClick={() => place(async () => { const p = await whereAmI(); setF(v => ({ ...v, lat: Math.round(p.lat * 1e4) / 1e4, lng: Math.round(p.lng * 1e4) / 1e4 })) })}><LocateFixed size={18} />{t('setSpot')}</Button><span className="muted" role="status">{f.lat !== null ? <>{t('spotSet')} <bdi dir="ltr" className="num">{f.lat}, {f.lng}</bdi></> : t('spotHint')}</span>{f.lat !== null && <Button kind="quiet" onClick={() => setF({ ...f, lat: null, lng: null })}>{t('remove')}</Button>}</div></section>
     <section className="stack"><h2>{t('rules')}</h2><div className="grid2">{num('slotMinutes', 'slotMinutes')}{num('leadMinutes', 'leadMinutes')}{num('daysAhead', 'daysAhead')}{num('cancelHours', 'cancelHours')}{num('maxActivePerPhone', 'maxActive')}{num('loyaltyEvery', 'loyaltyEvery')}{num('remindHours', 'remindHours')}</div><Toggle label={t('queueOnLabel')} on={f.queueOn} onChange={queueOn => setF({ ...f, queueOn })} /><Toggle label={t('autoConfirm')} on={f.autoConfirm} onChange={autoConfirm => setF({ ...f, autoConfirm })} /></section>
     <section className="stack"><div className="row between"><h2>{t('automatic')}</h2><Segments label={t('automatic')} value={lang} onChange={setLang} options={langs.map(l => ({ value: l.id, label: l.label }))} /></div><p className="muted">{t('fields')}</p>{kinds.map(k => <Area key={lang + k} label={t(`k_${k}`)} rows={2} auto value={f[box][k]} onChange={v => setF({ ...f, [box]: { ...f[box], [k]: v } })} />)}</section>
     <div className="row end sticky"><Button type="submit" busy={act.busy}>{t('save')}</Button></div></form><PinForm /></>

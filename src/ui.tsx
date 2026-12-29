@@ -5,12 +5,12 @@ import type { FadeHeight } from '../shared/types.ts'
 import { langOf, langs } from '../shared/lang.ts'
 import { drawHead, drawProduct } from './heads.ts'
 import { useI18n } from './lib/i18n.tsx'
-import { go, href, type Page } from './lib/router.ts'
+import { go, href, type At, type Page } from './lib/router.ts'
 
 export const ease = [.2, .7, .2, 1] as const
 
-export function Link({ to, children, className, onGo, ...rest }: { to: Page; children: ReactNode; className?: string; onGo?: () => void; 'aria-current'?: 'page' | undefined }) {
-  return <a {...rest} href={href(to)} className={className} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onGo?.(); go(to) }}>{children}</a>
+export function Link({ to, at, children, className, onGo, ...rest }: { to: Page; at?: At; children: ReactNode; className?: string; onGo?: () => void; 'aria-current'?: 'page' | undefined; 'aria-label'?: string }) {
+  return <a {...rest} href={href(to, at)} className={className} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onGo?.(); go(to, {}, at) }}>{children}</a>
 }
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'main' | 'line' | 'quiet' | 'danger' | 'light'; busy?: boolean; small?: boolean }
@@ -95,6 +95,9 @@ export function useRun() {
   const run = async (fn: () => Promise<unknown>) => { if (busy) return false; setBusy(true); try { await fn(); return true } catch (e) { toast(error(e), true); return false } finally { setBusy(false) } }
   return Object.assign(run, { busy })
 }
+
+/** A barber pole the size of a word. It turns while the shop is open, as the real one does. */
+export const MiniPole = ({ on }: { on: boolean }) => <span className={on ? 'mini-pole on' : 'mini-pole'} aria-hidden="true"><i /></span>
 
 const tints = ['yellow', 'sky', 'pink', 'mint']
 /** A person as a small tile from the wall: their photo, or their initial on one of its colours. */

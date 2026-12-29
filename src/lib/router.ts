@@ -1,23 +1,48 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
-export type Page = 'home' | 'book' | 'my' | 'queue' | 'staff' | 'staff-calendar' | 'staff-clients' | 'staff-money' | 'staff-counter' | 'staff-screen' | 'staff-messages' | 'staff-shop'
-const pages: Page[] = ['home', 'book', 'my', 'queue', 'staff', 'staff-calendar', 'staff-clients', 'staff-money', 'staff-counter', 'staff-screen', 'staff-messages', 'staff-shop']
+/** Pages that belong to no shop: the list of shops, weddings everywhere, bookings on this phone, signing up, and the admin. */
+export type OpenPage = 'shops' | 'grooms' | 'visits' | 'join' | 'admin'
+export type ShopPage = 'home' | 'book' | 'my' | 'queue' | 'with' | 'weddings' | 'staff' | 'staff-calendar' | 'staff-clients' | 'staff-money' | 'staff-counter' | 'staff-screen' | 'staff-messages' | 'staff-shop' | 'staff-me' | 'staff-weddings'
+export type Page = OpenPage | ShopPage
+const open: Page[] = ['shops', 'grooms', 'visits', 'join', 'admin']
+const inShop: Page[] = ['home', 'book', 'my', 'queue', 'with', 'weddings', 'staff', 'staff-calendar', 'staff-clients', 'staff-money', 'staff-counter', 'staff-screen', 'staff-messages', 'staff-shop', 'staff-me', 'staff-weddings']
+export const isOpenPage = (p: Page): p is OpenPage => open.includes(p)
 
-const read = (): Page => {
-  const raw = __DEMO__ ? location.hash.slice(1) : location.pathname.slice(1).replace(/\/+$/, '').replace('/', '-')
-  return pages.includes(raw as Page) ? raw as Page : 'home'
+export interface Route { shop: string; page: Page; /** A barber, on their own page. */ id: string }
+/** `/s/<shop>/...` is a shop among others. Without it, it is the first shop, which had these addresses before there were more. */
+export function readRoute(path: string): Route {
+  let parts = path.split('/').filter(Boolean), shop = ''
+  if (parts[0] === 's' && parts[1]) { shop = parts[1]; parts = parts.slice(2) }
+  const [a = 'home', b = ''] = parts, page = (a === 'staff' && b ? `staff-${b}` : a) as Page
+  if (!shop && open.includes(page)) return { shop: '', page, id: '' }
+  return { shop, page: inShop.includes(page) ? page : 'home', id: page === 'with' ? b : '' }
 }
+const path = () => __DEMO__ ? location.hash.slice(1) : location.pathname
+
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach(f => f())
 addEventListener('popstate', notify); addEventListener('hashchange', notify)
 
-export const href = (p: Page) => __DEMO__ ? '#' + p : p === 'home' ? '/' : '/' + p.replace('-', '/')
+let many = false
+/** With several shops the first one also gets an address of its own, because `/` is the list. */
+export const setMany = (v: boolean) => { many = v }
+/** The first shop has two addresses and one name. */
+export const shopKey = (shop = readRoute(path()).shop) => shop === 'main' ? '' : shop
+
+export interface At { shop?: string; id?: string }
+export function href(p: Page, at: At = {}) {
+  const shop = at.shop ?? readRoute(path()).shop, base = isOpenPage(p) ? '' : shop && !(shop === 'main' && !many) ? `/s/${shop}` : many ? '/s/main' : ''
+  return (__DEMO__ ? '#' : '') + ((base + (p === 'home' ? '' : '/' + p.replace('-', '/')) + (at.id ? '/' + at.id : '')) || '/')
+}
 
 /** What the next page should start with, such as a service already picked on the home page. */
-export let handoff: { serviceId?: string; serviceIds?: string[]; barberId?: string; styleId?: string; fade?: 'low' | 'mid' | 'high' | ''; code?: string; phone?: string } = {}
-export function go(p: Page, carry: typeof handoff = {}) {
+export let handoff: { serviceId?: string; serviceIds?: string[]; barberId?: string; styleId?: string; fade?: 'low' | 'mid' | 'high' | ''; code?: string; phone?: string; date?: string; packageId?: string } = {}
+export function go(p: Page, carry: typeof handoff = {}, at: At = {}, replace?: boolean) {
   handoff = carry
-  if (p !== read()) { if (__DEMO__) location.hash = p; else history.pushState(null, '', href(p)); notify() }
+  const to = href(p, at)
+  if (to !== (__DEMO__ ? '#' : '') + path()) { if (replace) history.replaceState(null, '', to); else history.pushState(null, '', to); notify() }
   scrollTo({ top: 0, behavior: 'instant' })
 }
-export const usePage = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f) }, read)
+const useHere = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f) }, path)
+export const useRoute = () => { const p = useHere(); return useMemo(() => readRoute(p), [p]) }
+export const usePage = () => useRoute().page
