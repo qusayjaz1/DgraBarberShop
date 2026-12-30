@@ -11,7 +11,15 @@ import scissors from './sky/scissors.webp'
 import comb from './sky/comb.webp'
 import cap from './sky/pole-cap.webp'
 
-const Pole = () => <div className="pole"><img src={cap} alt="" draggable={false} /><div className="pole-glass"><div className="pole-turn"><i /></div><b /></div><img src={cap} alt="" draggable={false} /></div>
+/** One band wound round a cylinder and seen from the front, over and over: 100 wide, 140 for a whole turn. Turning it looks exactly like moving it down, so a loop of one turn has no seam. */
+const wound = (from: number, thick: number) => {
+  const edge = (at: number, back = false) => Array.from({ length: 33 }, (_, k) => { const a = (back ? 32 - k : k) / 32 * Math.PI - Math.PI / 2; return `${(50 + 49 * Math.sin(a)).toFixed(2)} ${(at - a / Math.PI * 70).toFixed(2)}` }).join('L')
+  return Array.from({ length: 20 }, (_, n) => n * 140 + from).map(y => `M${edge(y)}L${edge(y + thick, true)}Z`).join('')
+}
+const red = wound(0, 40), blue = wound(70, 40)
+const Pole = () => <div className="pole"><img src={cap} alt="" draggable={false} />
+  <div className="pole-glass"><div className="pole-core"><div className="pole-turn"><i><svg viewBox="0 0 100 100" preserveAspectRatio="xMinYMin meet"><path className="band-red" d={red} /><path className="band-blue" d={blue} /></svg></i></div><em /></div><b /></div>
+  <img src={cap} alt="" draggable={false} /></div>
 /** Two clouds far off, three near. Each crosses the sky at its own height and speed, already on its way when the page opens. */
 const drifting = [small, long, big, small, long]
 

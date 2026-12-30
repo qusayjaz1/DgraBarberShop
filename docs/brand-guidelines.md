@@ -152,7 +152,8 @@ Pages mirror from right to left; phone numbers, codes and clocks do not. Message
 | Haircut panes, pictures | 18 to 20px corners, one faint highlight across the pane |
 | Buttons, inputs | 14px corners, 48px high, solid when chosen |
 | Page load | The steam clears from the mirror, once |
-| Scrolling, or a booking step | The pole turns a little |
+| Always, on customer pages | The pole turns, one turn in nine seconds. A striped cylinder moves inside a glass tube while the light on the glass stays. It stops with the clouds, stands still on the desks and with "reduce motion" |
+| Scrolling, or a booking step | The pole turns a little further |
 | Feedback | 0.14s for a press, 0.28s for something opening |
 | A page opening | Its sheets rise one after the other, 0.6s, with a small spring |
 | Opening the site, once per visit, customers only | The page is under a barber's cape of night-blue satin (`#0b0d18` in the folds). The lamp comes on, the face from the logo gleams in gold thread, and the cape is whipped off with its red lining and striped hem flying. It is pulled the way the page reads: to the right in English, to the left in Arabic and Hebrew. Under three seconds, and a tap or a key skips it. No spot on the screen may change between light and dark more than three times a second, because faster flicker can hurt people with photosensitive epilepsy |

@@ -2,7 +2,7 @@
    Screens use the second and third layer only. Same names as docs/brand-guidelines.md. */
 :root {
   /* 1. Raw */
-  --ink: #1a1c2e; --ink-soft: #45475e; --cream: #fff6ea; --cream-2: #fff0d6; --mist: #dcd9ea; --blush: #ffc2b6; --red: #d93a22; --red-dark: #a32614; --yellow: #ffc531; --yellow-light: #ffd66b; --white: #fff; --pole-blue: #5fa8e6; --pole-red: #c92f1c; --pole-cream: #f7e6cc; --pole-deep: #3a7fcb;
+  --ink: #1a1c2e; --ink-soft: #45475e; --cream: #fff6ea; --cream-2: #fff0d6; --mist: #dcd9ea; --blush: #ffc2b6; --red: #d93a22; --red-dark: #a32614; --yellow: #ffc531; --yellow-light: #ffd66b; --white: #fff; --pole-blue: #5fa8e6; --pole-red: #c92f1c; --pole-cream: #f7e6cc; --pole-deep: #3a7fcb; --pole-line: #a97b45;
   --night: #14162f; --night-2: #1d2042; --sky-high: #0f1230; --sky-mid: #2a2152; --sky-dusk: #6b3a63; --sky-low: #c8694f; --horizon: #f0a066; --cloud: #ffb280;
   --teal: #1d4654; --wine: #5e1f2d; --brass: #8a6224; --green: #24483d; --navy: #2b3164; --plum: #4b2a55; --booked: #2d5c8c;
   /* Smoked glass: night that lets the colour behind it through. A test holds the text on it to 4.5:1 over every colour of the scene. */

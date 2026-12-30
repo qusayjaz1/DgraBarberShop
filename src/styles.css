@@ -23,17 +23,21 @@ a { color: inherit; text-underline-offset: 3px } button, input, select, textarea
 :is(.btn-main, .mirror, .gift, .receipt .sum, .ticket-code, .invite, .chart-tip, .tabbar .under, .month .own:not(.off), .side-me span.face) { --text: var(--on-light); --text-soft: var(--ink-soft); --focus: var(--ink); color: var(--on-light) }
 
 
-/* The pole. The stripes slide along it when the page scrolls or a booking moves a step, which is how a real one looks when it turns. */
+/* The pole. A striped cylinder turns inside a glass tube with a lamp in it. The colours move and the light on the glass stays, which is what makes it look round. */
 .scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--air); pointer-events: none }
 /* A lit pole with chrome ends. The light round it is a picture of light, not a filter, so it costs nothing while clouds pass. */
 .pole { position: absolute; inset-inline-start: 67%; inset-block: 11% 13%; inline-size: clamp(120px, 12.5vw, 210px); display: flex; flex-direction: column; transform: rotate(4deg) } [dir=rtl] .pole { transform: rotate(-4deg) }
 .pole::before { content: ''; position: absolute; inset: -14% -190%; background: radial-gradient(closest-side, rgb(255 178 112 / .5), rgb(255 160 104 / .2) 42%, transparent) }
 .pole > img { position: relative; z-index: 1; inline-size: 130%; max-inline-size: none; block-size: auto; margin-inline: -15%; margin-block-end: -10% } .pole > img:last-child { scale: 1 -1; margin-block: -10% 0 }
-.pole-glass { position: relative; flex: 1; overflow: hidden; background: var(--pole-cream) }
-.pole-turn { position: absolute; inset: -100% 0; transform: translateY(calc(var(--turn, 0) * 7%)); transition: transform .9s var(--ease) } .pole-turn i { position: absolute; inset: 0; background: repeating-linear-gradient(-34deg, var(--pole-cream) 0, var(--pole-red) 3px 58px, var(--pole-cream) 61px 104px, var(--pole-deep) 107px 162px, var(--pole-cream) 165px 208px); animation: turn 1.5s var(--ease) both }
-.pole b { position: absolute; inset: 0; background: linear-gradient(90deg, transparent 13%, rgb(255 255 255 / .6) 17%, rgb(255 255 255 / .08) 22%, transparent 26% 84%, rgb(150 190 255 / .4) 90%, transparent 94%), linear-gradient(90deg, rgb(13 16 36 / .82), rgb(13 16 36 / .3) 17%, transparent 46%, rgb(13 16 36 / .3) 80%, rgb(13 16 36 / .86)) }
-@keyframes turn { from { transform: translateY(-9%) } } @keyframes roll { to { transform: translateY(20%) } }
-@supports (animation-timeline: scroll()) { @media (prefers-reduced-motion: no-preference) { .pole-turn i { animation: turn 1.5s var(--ease) both, roll linear both; animation-timeline: auto, scroll(root); animation-composition: add } } }
+.pole-glass { position: relative; flex: 1; overflow: hidden; background: linear-gradient(90deg, rgb(200 216 255 / .5), rgb(24 26 62 / .72) 5%, rgb(24 26 62 / .72) 95%, rgb(255 206 168 / .5)) }
+/* 1cqi is a hundredth of the cylinder's width, so 140cqi is one whole turn at every size. */
+.pole-core { position: absolute; inset: 0 7%; overflow: hidden; container-type: inline-size; background: var(--sky-high) } .pole-core :is(.pole-turn, i, svg) { position: absolute; inset: 0; display: block }
+.pole-turn { transform: translateY(calc(var(--turn, 0) * 28cqi)); transition: transform .9s var(--ease) }
+.pole-core .pole-turn svg { inset-block: -420cqi auto; inline-size: 100%; block-size: calc(100% + 420cqi); background: linear-gradient(90deg, transparent 1%, var(--pole-cream) 1% 99%, transparent 99%); will-change: transform; animation: wind 9s steps(270) infinite } .band-red { fill: var(--pole-red) } .band-blue { fill: var(--pole-deep) } .pole-turn path { stroke: var(--pole-line); stroke-width: 1.3 }
+@keyframes wind { to { transform: translateY(140cqi) } } @keyframes roll { to { transform: translateY(140cqi) } }
+.pole em { position: absolute; inset: 0; background: linear-gradient(rgb(13 16 36 / .75), transparent 9% 91%, rgb(13 16 36 / .75)), linear-gradient(90deg, rgb(20 14 40) 1.2%, rgb(20 14 40 / .88) 3%, rgb(28 16 44 / .42) 13%, transparent 33% 62%, rgb(28 16 44 / .4) 86%, rgb(20 14 40 / .9) 97%, rgb(20 14 40) 98.8%), radial-gradient(60% 50% at 46% 50%, rgb(255 226 170 / .34), transparent) }
+.pole b { position: absolute; inset: 0; background: linear-gradient(90deg, transparent 15%, rgb(255 255 255 / .1) 16%, rgb(255 255 255 / .72) 18.5% 20.5%, rgb(255 255 255 / .16) 23%, rgb(255 255 255 / .1) 30%, transparent 31% 82%, rgb(255 196 150 / .5) 86%, transparent 90%) }
+@supports (animation-timeline: scroll()) { @media (prefers-reduced-motion: no-preference) { .pole-turn i { animation: roll linear both; animation-timeline: scroll(root) } } }
 /* Clouds. Small steps, about twenty a second, look the same as sixty at this speed and leave the phone's battery alone. */
 .cloud { position: absolute; inset-inline-start: auto; left: 0; block-size: auto; max-inline-size: none; will-change: transform; animation: drift linear infinite } @keyframes drift { from { transform: translateX(-110%) } to { transform: translateX(104vw) } }
 .cloud-1 { inset-block-start: 5%; inline-size: clamp(130px, 13vw, 210px); opacity: .8; animation-duration: 190s; animation-delay: -62s; animation-timing-function: steps(3800) } .cloud-2 { inset-block-start: 27%; inline-size: clamp(190px, 21vw, 340px); opacity: .85; animation-duration: 160s; animation-delay: -128s; animation-timing-function: steps(3200) }
@@ -41,9 +45,9 @@ a { color: inherit; text-underline-offset: 3px } button, input, select, textarea
 /* The face, the scissors and the comb hang in the air and sway. Their pictures are already soft, so nothing is blurred while they move. */
 .thing { position: absolute; block-size: auto; max-inline-size: none; will-change: transform; animation: sway 13s ease-in-out infinite alternate } @keyframes sway { from { transform: rotate(calc(var(--lean) - 5deg)) translateY(-8px) } to { transform: rotate(calc(var(--lean) + 5deg)) translateY(12px) } }
 .thing-1 { --lean: 16deg; inset-inline-start: 85%; inset-block-start: 45%; inline-size: clamp(90px, 10vw, 170px) } .thing-2 { --lean: 24deg; inset-inline-start: 57%; inset-block-start: 34%; inline-size: clamp(38px, 4vw, 66px); animation-duration: 17s } .thing-3 { --lean: 7deg; inset-inline-start: 84%; inset-block-start: 13%; inline-size: clamp(90px, 9vw, 150px); animation-duration: 15s }
-.still :is(.cloud, .thing), .scene.at-desk :is(.cloud, .thing) { animation-play-state: paused }
+.still .scene :is(.cloud, .thing, svg), .scene.at-desk :is(.cloud, .thing, svg) { animation-play-state: paused }
 /* With "reduce motion" everything has a place of its own and never leaves it. */
-@media (prefers-reduced-motion: reduce) { .thing { animation: none !important; transform: rotate(var(--lean)) } .cloud { animation: none !important; transform: translateX(var(--rest)) } .cloud-1 { --rest: 8vw } .cloud-2 { --rest: 78vw } .cloud-3 { --rest: 40vw } .cloud-4 { --rest: -8vw } .cloud-5 { --rest: 30vw } }
+@media (prefers-reduced-motion: reduce) { .pole-core .pole-turn svg { animation: none } .thing { animation: none !important; transform: rotate(var(--lean)) } .cloud { animation: none !important; transform: translateX(var(--rest)) } .cloud-1 { --rest: 8vw } .cloud-2 { --rest: 78vw } .cloud-3 { --rest: 40vw } .cloud-4 { --rest: -8vw } .cloud-5 { --rest: 30vw } }
 .sky-btn { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; min-block-size: 44px; padding: 0 }
 
 /* The opening. `src/cape.ts` moves and draws the cape. The page waits, already in place, until the cape comes off. */
@@ -52,6 +56,8 @@ a { color: inherit; text-underline-offset: 3px } button, input, select, textarea
 .covered .scene, .covered main, .covered header { visibility: hidden }
 .opening main, .opening main * { animation-play-state: paused !important }
 @media (max-width: 860px) { .pole { inset-inline-start: 87%; inline-size: 22vw; inset-block: 13% 26% } .thing-1 { inset-inline-start: 6%; inset-block-start: 38%; inline-size: 21vw } .thing-2 { inset-inline-start: 52%; inset-block-start: 40%; inline-size: 9vw } .thing-3 { inset-inline-start: 32%; inset-block-start: 40%; inline-size: 17vw } }
+/* A shop's own page has its haircuts where the pole would be, so a slim one stands between them and the headline. */
+@media (min-width: 1200px) { .scene:has(~ * .poster) .pole { inset-inline-start: calc(50% - 150px); inline-size: 100px } }
 /* At the desk it stands upright behind the side bar, out of the way of the numbers. */
 .scene.at-desk:has(~ .splash) .pole { visibility: hidden }
 @media (min-width: 861px) { .scene:has(~ .desk-frame) .pole { inset-inline-start: 60px; inset-block: 60px 20px; inline-size: 120px; transform: none } }
