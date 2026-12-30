@@ -53,12 +53,16 @@ export function carried(name: string) {
 }
 /** The link somebody came through, such as the one on Google. It is taken off the address and remembered until the tab closes. */
 export function noteVia() {
-  const q = new URLSearchParams(__DEMO__ ? '' : location.search), v = q.get('from')
-  if (v === null) return
-  q.delete('from'); const rest = q.toString()
+  const q = new URLSearchParams(__DEMO__ ? '' : location.search), v = q.get('from'), friend = q.get('friend')
+  if (v === null && friend === null) return
+  q.delete('from'); q.delete('friend'); const rest = q.toString()
   history.replaceState(null, '', location.pathname + (rest ? '?' + rest : ''))
   if (isVia(v)) keepVia(v)
+  if (friend && /^[A-Z0-9]{8}$/.test(friend)) { keepVia('friend'); try { localStorage.setItem(friendKey(), friend + ' ' + Date.now()) } catch { /* private mode */ } }
 }
+/** The link of a friend, kept for a month: people look first and book days later. The shop's side decides whether it counts. */
+export const friendHere = () => { try { const [code, at] = (localStorage.getItem(friendKey()) ?? '').split(' '); return code && Date.now() - Number(at) < 30 * 864e5 ? code : undefined } catch { return undefined } }
+const friendKey = () => 'friend:' + shopKey()
 const viaKey = () => 'via:' + shopKey()
 export const keepVia = (v: Via) => { try { sessionStorage.setItem(viaKey(), v) } catch { /* private mode */ } }
 export const viaHere = () => { try { return sessionStorage.getItem(viaKey()) ?? undefined } catch { return undefined } }

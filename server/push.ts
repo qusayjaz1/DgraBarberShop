@@ -98,6 +98,7 @@ export const customerTexts: Record<Exclude<Message['kind'], 'manual' | 'broadcas
   google: { en: '{name}, thanks for coming. A few words on Google help others find the shop.', ar: '{name}، شكراً لزيارتك. كلمات قليلة على Google تساعد الآخرين في إيجاد المحل.', he: '{name}, תודה על הביקור. כמה מילים ב-Google עוזרות לאחרים למצוא את המספרה.' },
   earlier: { en: '{name}, an earlier chair opened: {date} at {time} with {barber}. First to take it gets it.', ar: '{name}، توفر موعد أبكر: {date} الساعة {time} عند {barber}. الأسبقية لمن يأخذه أولاً.', he: '{name}, התפנה תור מוקדם יותר: {date} בשעה {time} אצל {barber}. כל הקודם זוכה.' },
   deposit: { en: '{name}, your deposit arrived. Your chair on {date} at {time} is kept.', ar: '{name}، وصل العربون. كرسيك محفوظ يوم {date} الساعة {time}.', he: '{name}, המקדמה התקבלה. הכיסא שמור ל{date} בשעה {time}.' },
+  friend: { en: '{name}, your friend has been here. Your next visit costs less, thank you.', ar: '{name}، زارنا صديقك. زيارتك القادمة بسعر أقل، شكراً لك.', he: '{name}, מי ששלחת אלינו כבר ביקר כאן. הביקור הבא יעלה לך פחות, תודה.' },
   offer: { en: 'The price for your wedding day on {date} is ready. Tap to answer.', ar: 'عرض السعر ليوم زفافك {date} جاهز. اضغط للرد.', he: 'ההצעה ליום החתונה ב{date} מוכנה. אפשר לענות כאן.' },
 }
 export type Ring = 'new' | 'moved' | 'off' | 'ask' | 'paid'

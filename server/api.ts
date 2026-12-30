@@ -14,6 +14,7 @@ import { check, defaultSettings, HttpError, loadDatabase, newBarber, newId, rand
 import { canCheck, guideFor } from './guide.ts'
 import { asDone, visitWorth } from '../shared/prices.ts'
 import { isVia } from '../shared/via.ts'
+import { atQuiet, movedTo, quietOff, readQuiet, sum } from '../shared/quiet.ts'
 import { deliver, fill, fromTemplate, reachable, type Outgoing, type Sms } from './notify.ts'
 import { compose, customerTexts, deviceId, readSub, shopTitle, staffTexts, type NoteFacts, type Push, type PushNote, type PushSub, type Ring } from './push.ts'
 import type { Store } from './store.ts'
@@ -99,8 +100,9 @@ function applySettings(s: Settings, v: Record<string, unknown>) {
   if ('countryCode' in v) s.countryCode = str(v.countryCode, 5).replace(/\D/g, '') || s.countryCode
   if ('timezone' in v) { try { shopNow(new Date(), str(v.timezone, 60)); s.timezone = str(v.timezone, 60) } catch { check(false, 400, 'timezone') } }
   if ('hours' in v) s.hours = cleanHours(v.hours) ?? s.hours
-  const numbers: [keyof Settings, number, number][] = [['slotMinutes', 5, 60], ['leadMinutes', 0, 1440], ['daysAhead', 1, 90], ['cancelHours', 0, 72], ['maxActivePerPhone', 1, 20], ['loyaltyEvery', 0, 50], ['remindHours', 1, 48], ['againWeeks', 0, 12], ['backWeeks', 0, 4], ['depositAsk', 0, 100000]]
-  for (const [k, min, max] of numbers) if (k in v) (s as any)[k] = int(v[k], min, max, s[k] as number)
+  const numbers: [keyof Settings, number, number][] = [['slotMinutes', 5, 60], ['leadMinutes', 0, 1440], ['daysAhead', 1, 90], ['cancelHours', 0, 72], ['maxActivePerPhone', 1, 20], ['loyaltyEvery', 0, 50], ['remindHours', 1, 48], ['againWeeks', 0, 12], ['backWeeks', 0, 4], ['depositAsk', 0, 100000], ['friendOff', 0, 10000]]
+  for (const [k, min, max] of numbers) if (k in v) (s as any)[k] = int(v[k], min, max, (s[k] ?? 0) as number)
+  if ('quiet' in v) { const quiet = readQuiet(v.quiet); check(quiet, 400, 'quiet'); s.quiet = quiet }
   // Asking for money without saying how to pay it would only lose the booking.
   check(!s.depositAsk || s.depositHow || s.depositLink, 400, 'depositHow')
   for (const k of ['queueOn', 'autoConfirm'] as const) if (typeof v[k] === 'boolean') s[k] = v[k]
@@ -151,7 +153,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
 
   const pageOf: Partial<Record<Message['kind'], string>> = { waitlist: '/book', cancelled: '/book', offer: '/weddings', queue: '/queue', next: '/queue' }
   /** These go to a phone that asked, or nowhere. */
-  const pushKinds: Message['kind'][] = ['tomorrow', 'next', 'again', 'back', 'google', 'earlier', 'deposit']
+  const pushKinds: Message['kind'][] = ['tomorrow', 'next', 'again', 'back', 'google', 'earlier', 'deposit', 'friend']
   interface Device { sub: PushSub; lang: Lang }
   /** True when at least one of these phones took it. A phone that never will again is forgotten. */
   async function toPhones(devices: string[], note: (lang: Lang) => Omit<PushNote, 'lang'>, origin: string, ttl: number) {
@@ -189,7 +191,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     e.nextTold = true
     if (e.push?.length) raw(pushOnly(db, 'next', { ...e, customerId: normalizePhone(e.phone, db.settings.countryCode) }, 1200))
   }
-  const pushOnly = (db: Database, kind: 'next' | 'tomorrow' | 'again' | 'back' | 'google' | 'earlier' | 'deposit', f: NoteFacts & { name: string; customerId: string; lang: Lang; push?: string[] }, ttl: number): Outgoing => ({ customerId: f.customerId, name: f.name, kind, devices: f.push, ttl, note: lang => compose(db, customerTexts[kind][lang], f, lang), text: compose(db, customerTexts[kind][f.lang], f, f.lang) })
+  const pushOnly = (db: Database, kind: 'next' | 'tomorrow' | 'again' | 'back' | 'google' | 'earlier' | 'deposit' | 'friend', f: NoteFacts & { name: string; customerId: string; lang: Lang; push?: string[] }, ttl: number): Outgoing => ({ customerId: f.customerId, name: f.name, kind, devices: f.push, ttl, note: lang => compose(db, customerTexts[kind][lang], f, lang), text: compose(db, customerTexts[kind][f.lang], f, f.lang) })
 
   const record = (out: Outgoing[], log: Message[]) => transact(store, db => {
     db.messages = [...[...log].reverse(), ...db.messages].slice(0, 300)
@@ -261,12 +263,25 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     const every = db.settings.loyaltyEvery, stamps = db.customers.find(c => c.id === customerId)?.stamps ?? 0
     return { every, stamps, free: every > 0 && stamps >= every }
   }
+  const rewardsOf = (c?: Customer | null) => c?.rewards?.filter(r => !r.used) ?? []
+  /** Thanks whoever sent this client, once, when that first visit is over and paid. */
+  function thank(db: Database, b: Booking, raw: (m: Outgoing) => void) {
+    const host = b.friend && b.payment?.amount ? db.customers.find(c => c.friendCode === b.friend!.code) : undefined
+    if (!host || host.rewards?.some(r => r.id === b.id)) return
+    host.rewards = [...host.rewards ?? [], { id: b.id, amount: b.friend!.amount, date: at(db).date }]
+    const theirs = db.bookings.filter(x => x.customerId === host.id && x.push?.length).at(-1)
+    if (theirs) raw({ ...pushOnly(db, 'friend', theirs, 24 * 3600), bookingId: theirs.id, url: '/my?code=' + theirs.code })
+  }
   function customerView(db: Database, b: Booking): CustomerBooking {
     const { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut } = b
     const together = b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId).sort(inOrder) : []
-    return { picture: !!b.picture, cuts: db.customers.find(c => c.id === b.customerId)?.cuts?.length ?? 0, party: together.map(({ code, name, date, start, end, items, price, status }) => ({ code, name, date, start, end, items, price, status })), partyMinutes: together.reduce((n, x) => n + (x.status === 'booked' ? x.end - x.start : 0), 0), booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), canChange: canChange(db, b),
+    return { picture: !!b.picture, cuts: db.customers.find(c => c.id === b.customerId)?.cuts?.length ?? 0, party: together.map(({ code, name, date, start, end, items, price, status }) => ({ code, name, date, start, end, items, price, status })), partyMinutes: together.reduce((n, x) => n + (x.status === 'booked' ? x.end - x.start : 0), 0), booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), friend: friendOf(db, b.customerId), canChange: canChange(db, b),
       deposit: b.status !== 'booked' ? null : b.deposit ? { amount: b.deposit.amount, state: 'paid' } : b.due ? { amount: b.due, state: b.saidPaid ? 'said' : 'due' } : null,
       sooner: mayBeSooner(b) ? !!b.sooner : null, earlier: b.earlier && b.sooner && canChange(db, b) && before(b.earlier, b) && chairsFor(db, b, b.earlier.date).some(s => s.start === b.earlier!.start) ? b.earlier : null }
+  }
+  function friendOf(db: Database, customerId: string): CustomerBooking['friend'] {
+    const c = db.customers.find(x => x.id === customerId), waiting = rewardsOf(c).map(r => r.amount), off = c?.blocked ? 0 : db.settings.friendOff ?? 0
+    return off || waiting.length ? { off, code: c?.friendCode ?? '', waiting } : null
   }
   const canChange = (db: Database, b: Booking) => b.status === 'booked' && !b.wedding && minutesUntil(at(db), b) >= db.settings.cancelHours * 60
   /** Moving several people or a whole wedding is a talk with the shop, not one tap. */
@@ -402,14 +417,18 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
         })]
         // One unbroken stretch in one chair, so nobody waits for the others. It fits as a whole or not at all.
         const now = at(db), each = party.flatMap(x => x.items.map(i => i.id)), slot = claim(db, { date: body.date, start: body.start, serviceIds: ids(each), each, barberId: str(body.barberId, 20) || 'any' })
-        for (const x of party) x.items = pickItems(db, x.items.map(i => i.id), false, slot.barberId)
+        const off = quietOff(db.settings, slot.date, slot.start)
+        for (const x of party) x.items = atQuiet(pickItems(db, x.items.map(i => i.id), false, slot.barberId), off)
         // What they were shown is the most they pay.
         check(typeof body.price !== 'number' || party.flatMap(x => x.items).reduce((n, i) => n + i.price, 0) <= body.price, 409, 'priceChanged')
         const live = db.bookings.filter(b => b.customerId === p.customerId && b.status === 'booked' && b.date >= now.date && !b.series)
         check(new Set(live.map(b => b.group ?? b.id)).size < db.settings.maxActivePerPhone, 409, 'tooMany')
         const group = guests.length ? newId() : undefined
+        // A friend's link counts for people who are new here, never for oneself, and never stands in the way of a booking.
+        const worth = db.settings.friendOff ?? 0, code = str(body.friend, 10).toUpperCase(), host = worth && code ? db.customers.find(c => c.friendCode === code) : undefined
+        const friend = host && host !== known && !host.blocked && !known.visits && !db.bookings.some(b => b.customerId === p.customerId && b.status !== 'cancelled') ? { code, amount: worth } : undefined
         let start = slot.start
-        const [b] = party.map((x, i) => { const made = newBooking(db, { ...p, name: x.name }, { items: x.items, cut: x.cut, ...slot, start, group, source: 'online', ...(isVia(body.via) && { via: body.via }), note: i ? '' : str(body.note, 200), lang: langOf(body.lang) }); start = made.end; return made })
+        const [b] = party.map((x, i) => { const made = newBooking(db, { ...p, name: x.name }, { items: x.items, cut: x.cut, ...slot, start, group, source: 'online', ...(isVia(body.via) && { via: body.via }), ...(!i && friend && { friend }), note: i ? '' : str(body.note, 200), lang: langOf(body.lang) }); start = made.end; return made })
         // One deposit for the visit, however many come along.
         if (db.settings.depositAsk && b.price) b.due = Math.min(db.settings.depositAsk, b.price)
         db.waitlist = db.waitlist.filter(w => !(w.date === b.date && normalizePhone(w.phone, db.settings.countryCode) === p.customerId))
@@ -423,6 +442,16 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       await limit(req, 'find', 80, 900e3)
       const { db } = await loadDatabase(store)
       return json(customerView(db, findMine(db, body)))
+    }
+    if (route === 'POST my/friend') {
+      await limit(req, 'find', 80, 900e3)
+      return json(await transact(store, db => {
+        const b = findMine(db, body), c = remember(db, b)
+        check(db.settings.friendOff && c && !c.blocked, 409, 'notActive')
+        // Longer than the code of a booking, and never one: whoever gets the link must not be able to open the booking of whoever sent it.
+        while (!c.friendCode) { const code = randomCode(8); if (!db.customers.some(x => x.friendCode === code)) c.friendCode = code }
+        return customerView(db, b)
+      }))
     }
     if (route === 'POST my/pictures') {
       await limit(req, 'find', 80, 900e3)
@@ -459,6 +488,10 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
         else {
           const long = (x: Booking) => x.end - x.start, was = together.map(x => x.barberId)
           const slot = claim(db, { date: body.date, start: body.start, serviceIds: ids(together.flatMap(x => x.items.map(i => i.id))), barberId: str(body.barberId, 20) || b.barberId, ignore: together.map(x => x.id), length: together.reduce((n, x) => n + long(x), 0) })
+          // Another time can be another price. Nobody pays more than they agreed to or have just seen.
+          const off = quietOff(db.settings, slot.date, slot.start), next = together.map(x => x.wedding ? x.items : movedTo(x.items, off, x.deposit?.amount)), old = together.reduce((n, x) => n + x.price, 0), now = next.reduce((n, l) => n + sum(l), 0)
+          check(now <= Math.max(old, typeof body.price === 'number' ? body.price : 0), 409, 'priceChanged')
+          together.forEach((x, k) => { x.items = next[k]; x.price = sum(next[k]); if (x.due) x.due = Math.min(x.due, x.price) })
           let start = slot.start
           for (const x of together) { const end = start + long(x); Object.assign(x, slot, { start, end, reminded: false, reminderTries: 0, eve: false, earlier: undefined }); start = end }
           say('moved', together[0]); ring('moved', together[0], [...was, together[0].barberId])
@@ -660,7 +693,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       check(free(body.date), 409, 'taken')
       remember(db, p)
       const weeks = int(body.repeat?.weeks, 1, 8, 1), times = body.repeat ? int(body.repeat.times, 2, 26, 2) : 1, series = times > 1 ? newId() : undefined, skipped: string[] = []
-      const add = (date: string) => newBooking(db, p, { items, cut: pickCut(db, body), barberId, date, start, series, source: 'staff', note: str(body.note, 200), lang: langOf(body.lang) })
+      const add = (date: string) => newBooking(db, p, { items: atQuiet(items, quietOff(db.settings, date, start)), cut: pickCut(db, body), barberId, date, start, series, source: 'staff', note: str(body.note, 200), lang: langOf(body.lang) })
       const b = add(body.date)
       for (let i = 1; i < times; i++) { const date = addDays(body.date, i * weeks * 7); if (hoursFor(db, barber, date) && free(date)) add(date); else skipped.push(date) }
       if (p.customerId && body.notify) say('confirm', b)
@@ -834,6 +867,10 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       if (b.status !== 'inChair') check(!busy(db, b.barberId, b.date, { ignore: [b.id] }).some(t => overlaps(t, b)), 409, 'taken')
       if (b.status === 'done' && c && b.payment) { c.visits--; c.spent -= b.payment.amount; c.stamps = Math.max(0, c.stamps + (b.payment.free ? b.payment.stamps ?? every : -1)) }
       if (b.status === 'noshow' && c) c.noShows--
+      const used = c?.rewards?.find(r => r.used === b.id), host = b.friend && db.customers.find(x => x.friendCode === b.friend!.code)
+      if (used) delete used.used
+      // What the friend brought goes too, unless it has been spent by now.
+      if (host) host.rewards = host.rewards?.filter(r => r.id !== b.id || r.used)
       const g = b.payment?.gift && db.giftCards.find(x => x.code === b.payment!.gift!.code)
       if (g) { g.balance += b.payment!.gift!.amount; if (g.pass && b.payment!.gift!.visit) g.pass.left++ }
       for (const x of db.sales.filter(x => x.bookingId === b.id)) unsell(db, x)
@@ -858,13 +895,19 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     if (action === 'waive') { check(b.due && !b.deposit, 409, 'notActive'); delete b.due; delete b.saidPaid; return }
     check(b.status === 'booked' || b.status === 'inChair', 409, 'notActive')
     if (action === 'finish') {
-      const free = !!v.payment?.free, method = payMethod(v.payment?.method)
+      const free = !!v.payment?.free, method = payMethod(v.payment?.method), reward = v.payment?.reward ? rewardsOf(c)[0] : undefined
+      check(!v.payment?.reward || (reward && !free), 409, 'noReward')
       check(!free || (c && !b.deposit && every > 0 && c.stamps >= every), 409, 'noFreeCut')
       b.payment = { amount: free ? 0 : int(v.payment?.amount, b.deposit?.amount ?? 0, 1_000_000, b.price), tip: int(v.payment?.tip, 0, 100000, 0), method, free, ...(free ? { stamps: every } : {}) }
+      if (reward) {
+        const off = Math.min(reward.amount, b.payment.amount - (b.deposit?.amount ?? 0))
+        check(off > 0, 409, 'noReward')
+        b.payment.amount -= off; b.payment.reward = off; reward.used = b.id
+      }
       if (v.payment?.giftCode && b.payment.amount) {
         const g = giftByCode(db, v.payment.giftCode), item = g.pass && b.items.find(i => i.id === g.pass!.serviceId)
         if (g.pass) {
-          check(item, 409, 'passService'); check(g.pass.left > 0, 409, 'giftCode'); check(!b.deposit, 409, 'passDeposit')
+          check(!reward, 409, 'noReward'); check(item, 409, 'passService'); check(g.pass.left > 0, 409, 'giftCode'); check(!b.deposit, 409, 'passDeposit')
           b.payment.amount = Math.max(0, b.price - item.price) + visitWorth(g)
         }
         const amount = g.pass ? visitWorth(g) : Math.min(g.balance, b.payment.amount - (b.deposit?.amount ?? 0))
@@ -875,6 +918,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       if (Array.isArray(v.products) && v.products.length) sell(db, v.products, { method, barberId: b.barberId, bookingId: b.id })
       b.status = 'done'
       if (c) { c.visits++; c.spent += b.payment.amount; c.stamps += free ? -every : 1; c.lastAt = b.date }
+      thank(db, b, raw)
       return
     }
     check(b.status === 'booked', 409, 'notActive')

@@ -12,6 +12,8 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Join the walk-in queue from a phone and watch the place in line
 - Move, cancel or repeat a booking with the code and phone number, alone or for the whole group
 - Show the barber a picture of the cut, and find the cuts their barber saved, to book the same again
+- Pay less in the shop's quiet hours, and see the new price before moving a booking
+- Send a friend a link of their own, and get something off the next visit once the friend has been
 - Waitlist for full days, loyalty card, reviews, calendar links, products on the shelf
 
 - On a phone: tabs at the bottom to tap or slide along, and pages to swipe between
@@ -27,6 +29,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Start, finish, take payment and tips, sell products, sell and take gift cards and prepaid cards, no-show, move, cancel, undo
 - Standing appointments every 1 to 8 weeks, and time off over several days
 - See the picture a client sent, and save the finished cut for next time
+- A before-and-after picture card to post, with the shop's name and a code for booking, made on the phone after the client says yes
 - Notes on what each client likes, past visits, and who has not been back in six weeks
 
 **Owner**
@@ -37,8 +40,10 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - A price and a time of their own for each barber, where it differs from the shop's
 - Holidays: several days at once with other hours, for bookings only or walk-ins only; customers see them on the shop page
 - Prepaid cards: so many visits for one service at one price, sold at the desk, with the rest given back when needed
+- Quiet hours: days and times when a booked visit costs less. There is no way to make busy hours cost more
+- What a client gets off for a friend who came
 - Haircut wall, products and stock, gift cards, services, prices, team, hours, reviews, photos, message texts
-- Links for Google and Instagram, and how many bookings came through each, through the poster and after a reminder
+- Links for Google and Instagram, and how many bookings came through each, through the poster, a friend, a picture card and after a reminder
 - After a visit: a question about the next cut, one more for people who stay away, and the same request for a Google review to everyone
 - A poster with a QR code for the mirror, and a waiting-room screen for a TV
 

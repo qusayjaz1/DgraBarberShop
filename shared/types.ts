@@ -5,6 +5,9 @@ export interface DayHours { open: number; close: number; closed: boolean; /** A 
 /** `only` is the shop's: bookings and no line, or the line and no bookings online. */
 export interface DateHours extends DayHours { date: string; only?: 'bookings' | 'queue' }
 
+/** Hours with few clients, on these days of the week, when a booked visit costs less. */
+export interface QuietHours { days: number[]; start: number; end: number; percent: number }
+
 export interface Settings {
   shopName: string; shopNameAr: string; shopNameHe: string
   about: string; aboutAr: string; aboutHe: string
@@ -26,6 +29,9 @@ export interface Settings {
   /** Asked ahead for a booking made online, and how to pay it. 0 is no deposit. The money goes to the shop directly, never through the app. */
   depositAsk: number; depositLink: string; depositHow: string; depositHowAr: string; depositHowHe: string
   autoConfirm: boolean
+  quiet?: QuietHours[]
+  /** What comes off a client's next visit after somebody they sent has been. Nought is off. */
+  friendOff?: number
   templates: Record<TemplateKey, string>; templatesAr: Record<TemplateKey, string>; templatesHe: Record<TemplateKey, string>
   bookingUrl: string
 }
@@ -61,9 +67,9 @@ export type StaffBarber = Omit<Barber, 'pinHash'> & { hasPin: boolean }
 
 export type BookingStatus = 'booked' | 'inChair' | 'done' | 'noshow' | 'cancelled'
 export type PayMethod = 'cash' | 'card' | 'transfer'
-export interface BookedItem extends Named { price: number; duration: number }
+export interface BookedItem extends Named { price: number; duration: number; /** What it costs outside the quiet hours, when it was booked for less. */ full?: number }
 /** `stamps` is what a free cut cost, so undoing it gives back exactly that. */
-export interface Payment { amount: number; tip: number; method: PayMethod; free: boolean; stamps?: number; /** The part of `amount` that came off a gift card. */ gift?: { code: string; amount: number; /** One visit off a prepaid card. */ visit?: boolean } }
+export interface Payment { amount: number; tip: number; method: PayMethod; free: boolean; stamps?: number; /** The part of `amount` that came off a gift card. */ gift?: { code: string; amount: number; /** One visit off a prepaid card. */ visit?: boolean }; /** What came off for a friend they sent. `amount` is what is left. */ reward?: number }
 
 export interface Booking {
   id: string; code: string; customerId: string; name: string; phone: string; lang: Lang
@@ -77,6 +83,8 @@ export interface Booking {
   push?: string[]; eve?: boolean; /** Asked about the next visit, and once more later. */ again?: boolean; back?: boolean
   /** The link this was booked through. */
   via?: Via
+  /** The link of whoever sent them, on their first visit here, and what it was worth then. */
+  friend?: { code: string; amount: number }
   /** A picture the customer showed the barber. Private: kept under `pic/`, never under a public address. */
   picture?: string
   /** Would come sooner, and the last time that was offered. */
@@ -86,8 +94,8 @@ export interface Booking {
   /** The wedding request this came from, and money paid ahead for it. */
   wedding?: string; /** The trial cut that goes with that wedding. */ trialOf?: string; deposit?: { amount: number; method: PayMethod; date: string }
 }
-/** Links that count what comes through them. `back` is a notification about the next cut. */
-export type Via = 'google' | 'instagram' | 'poster' | 'back'
+/** Links that count what comes through them. `back` is a notification about the next cut, `friend` a client's own link, `card` a before-and-after picture. */
+export type Via = 'google' | 'instagram' | 'poster' | 'friend' | 'card' | 'back'
 /** A finished cut, saved so it can be done again. The picture is private, like the one on a booking. */
 export interface SavedCut { id: string; bookingId: string; date: string; barberId: string; name: string; styleId: string; fade: FadeHeight | ''; serviceIds: string[] }
 export type CutShown = Omit<SavedCut, 'bookingId'> & { image: string }
@@ -108,13 +116,15 @@ export interface Customer {
   id: string; name: string; phone: string; note: string; visits: number; noShows: number; spent: number
   stamps: number; firstAt: string; lastAt: string; blocked: boolean
   cuts?: SavedCut[]; /** The day they were asked for a Google review. */ askedGoogle?: string
+  /** Their own link for friends, and what those friends brought. `id` is the friend's visit, `used` the one it came off. */
+  friendCode?: string; rewards?: { id: string; amount: number; date: string; used?: string }[]
 }
 export interface Review {
   id: string; bookingId: string; name: string; barberId: string; rating: number; text: string
   createdAt: string; status: 'pending' | 'shown' | 'hidden'
 }
 export interface Message {
-  id: string; to: string; name: string; kind: TemplateKey | 'manual' | 'tomorrow' | 'next' | 'again' | 'back' | 'google' | 'earlier' | 'deposit'; text: string; createdAt: string
+  id: string; to: string; name: string; kind: TemplateKey | 'manual' | 'tomorrow' | 'next' | 'again' | 'back' | 'google' | 'earlier' | 'deposit' | 'friend'; text: string; createdAt: string
   status: 'sent' | 'failed' | 'notSent'; /** It went as a notification, not as a text. */ by?: 'push'
 }
 export interface Product extends Named { price: number; cost: number; stock: number; lowAt: number; photo: string; active: boolean }
@@ -182,6 +192,8 @@ export interface CustomerBooking {
   /** Everyone who came along, this person included. Empty for someone on their own. */
   party: Pick<Booking, 'code' | 'name' | 'date' | 'start' | 'end' | 'items' | 'price' | 'status'>[]; /** How long the ones still booked take together. */ partyMinutes: number
   loyalty: Loyalty; canChange: boolean
+  /** What a friend is worth, this client's own link, and what is still to come off. Null when the shop does not do it. */
+  friend: { off: number; code: string; waiting: number[] } | null
   /** Null when nothing was asked. */
   deposit: { amount: number; state: 'due' | 'said' | 'paid' } | null
   /** Whether they want to hear of an earlier chair. Null when that cannot be offered. */

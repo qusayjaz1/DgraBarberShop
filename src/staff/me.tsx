@@ -6,7 +6,8 @@ import { href } from '../lib/router.ts'
 import { Button, Confirm, Face, Field, Segments, Toggle, useRun, useToast } from '../ui.tsx'
 import { In3, PhotoPick, readPhoto, textsOf } from './bits.tsx'
 import { Hours } from './hours.tsx'
-import { fullUrl, Qr } from './qr.tsx'
+import { fullUrl } from '../lib/links.ts'
+import { Qr } from './qr.tsx'
 import { useStaff } from './state.tsx'
 
 /** A barber's own corner: their days, the page their clients see, and their PIN. */

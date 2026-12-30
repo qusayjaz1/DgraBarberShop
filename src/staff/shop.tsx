@@ -16,7 +16,8 @@ import { Stars } from '../customer/home.tsx'
 import { In3, PhotoPick, readPhoto, textsOf, type Texts } from './bits.tsx'
 import { Hours } from './hours.tsx'
 import { Links, Sources } from './links.tsx'
-import { bookingUrl, Qr, urlFrom } from './qr.tsx'
+import { bookingUrl, urlFrom } from '../lib/links.ts'
+import { Qr } from './qr.tsx'
 import { PerPick, PlanChoices, usePlanPrice } from '../platform/plan-bits.tsx'
 import { useAct, useStaff } from './state.tsx'
 
@@ -138,18 +139,19 @@ function Photos() {
 }
 
 type TextKey = 'phone' | 'whatsapp' | 'instagram' | 'mapsUrl' | 'currency' | 'timezone' | 'countryCode' | 'bookingUrl' | 'depositLink' | 'googleReview'
-type NumKey = 'slotMinutes' | 'leadMinutes' | 'daysAhead' | 'cancelHours' | 'maxActivePerPhone' | 'loyaltyEvery' | 'remindHours' | 'againWeeks' | 'backWeeks' | 'depositAsk'
+type NumKey = 'slotMinutes' | 'leadMinutes' | 'daysAhead' | 'cancelHours' | 'maxActivePerPhone' | 'loyaltyEvery' | 'remindHours' | 'againWeeks' | 'backWeeks' | 'depositAsk' | 'friendOff'
 const kinds: TemplateKey[] = ['confirm', 'reminder', 'moved', 'cancelled', 'waitlist', 'queue', 'offer', 'broadcast']
 function SettingsForm() {
-  const { t } = useI18n(), { s } = useStaff(), act = useAct(), [f, setF] = useState<Settings>(s.settings), [lang, setLang] = useState<Lang>('en'), { hours: _, dates: _d, ...body } = f, place = useRun()
+  const { t } = useI18n(), { s } = useStaff(), act = useAct(), [f, setF] = useState<Settings>(s.settings), [lang, setLang] = useState<Lang>('en'), { hours: _, dates: _d, quiet: _q, ...body } = f, place = useRun()
   const text = (k: TextKey, label: Word) => <Field key={k} label={t(label)} value={f[k]} dir="ltr" onChange={e => setF({ ...f, [k]: e.target.value })} />
-  const num = (k: NumKey, label: Word) => <Field key={k} label={t(label)} type="number" min={0} dir="ltr" value={String(f[k])} onChange={e => setF({ ...f, [k]: Number(e.target.value) })} />
+  const num = (k: NumKey, label: Word) => <Field key={k} label={t(label)} type="number" min={0} dir="ltr" value={String(f[k] ?? 0)} onChange={e => setF({ ...f, [k]: Number(e.target.value) })} />
   const box = ({ en: 'templates', ar: 'templatesAr', he: 'templatesHe' } as const)[lang], in3 = (k: 'shopName' | 'address' | 'about' | 'area' | 'depositHow', label: Word) => <In3 label={t(label)} k={k} value={f as unknown as Texts} onChange={v => setF(v as unknown as Settings)} required={k === 'shopName'} />
   return <><form className="stack settings" onSubmit={e => { e.preventDefault(); void act('PUT', 'owner/settings', body, t('saved')) }}>
     <section className="stack"><h2>{t('shopDetails')}</h2>{in3('shopName', 'shopName')}{in3('area', 'areaLabel')}{in3('address', 'address')}{in3('about', 'aboutLine')}<p className="muted">{t('emptyShowsEnglish')}</p><div className="grid2">{text('phone', 'phone')}{text('whatsapp', 'whatsappNo')}{text('mapsUrl', 'mapsUrl')}{text('instagram', 'instagram')}{text('bookingUrl', 'link')}{text('currency', 'currency')}{text('countryCode', 'countryCode')}{text('timezone', 'timezone')}</div>
       <div className="row"><Button kind="line" busy={place.busy} onClick={() => place(async () => { const p = await whereAmI(); setF(v => ({ ...v, lat: Math.round(p.lat * 1e4) / 1e4, lng: Math.round(p.lng * 1e4) / 1e4 })) })}><LocateFixed size={18} />{t('setSpot')}</Button><span className="muted" role="status">{f.lat !== null ? <>{t('spotSet')} <bdi dir="ltr" className="num">{f.lat}, {f.lng}</bdi></> : t('spotHint')}</span>{f.lat !== null && <Button kind="quiet" onClick={() => setF({ ...f, lat: null, lng: null })}>{t('remove')}</Button>}</div></section>
     <section className="stack"><h2>{t('rules')}</h2><div className="grid2">{num('slotMinutes', 'slotMinutes')}{num('leadMinutes', 'leadMinutes')}{num('daysAhead', 'daysAhead')}{num('cancelHours', 'cancelHours')}{num('maxActivePerPhone', 'maxActive')}{num('loyaltyEvery', 'loyaltyEvery')}{num('remindHours', 'remindHours')}</div><Toggle label={t('queueOnLabel')} on={f.queueOn} onChange={queueOn => setF({ ...f, queueOn })} /><Toggle label={t('autoConfirm')} on={f.autoConfirm} onChange={autoConfirm => setF({ ...f, autoConfirm })} /></section>
     <section className="stack"><h2>{t('afterVisit')}</h2><p className="muted">{t('afterVisitHint')}</p><div className="grid2">{num('againWeeks', 'againWeeks')}{num('backWeeks', 'backWeeks')}</div>{text('googleReview', 'googleReviewLabel')}<p className="muted">{t('googleReviewHint')}</p></section>
+    <section className="stack"><h2>{t('friendTitle')}</h2><p className="muted">{t('friendHint')}</p><div className="grid2">{num('friendOff', 'friendOffLabel')}</div></section>
     <section className="stack"><h2>{t('depositOnline')}</h2><p className="muted">{t('depositOnlineHint')}</p><div className="grid2">{num('depositAsk', 'depositAskLabel')}{text('depositLink', 'depositLinkLabel')}</div>{in3('depositHow', 'depositHowLabel')}</section>
     <section className="stack"><div className="row between"><h2>{t('automatic')}</h2><Segments label={t('automatic')} value={lang} onChange={setLang} options={langs.map(l => ({ value: l.id, label: l.label }))} /></div><p className="muted">{t('fields')}</p>{kinds.map(k => <Area key={lang + k} label={t(`k_${k}`)} rows={2} auto value={f[box][k]} onChange={v => setF({ ...f, [box]: { ...f[box], [k]: v } })} />)}</section>
     <div className="row end sticky"><Button type="submit" busy={act.busy}>{t('save')}</Button></div></form><PinForm /></>

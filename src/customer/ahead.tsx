@@ -1,8 +1,11 @@
+import { Copy, Send } from 'lucide-react'
 import type { CustomerBooking } from '../../shared/types.ts'
+import { movedTo, quietOff, sum } from '../../shared/quiet.ts'
 import { BellRow, useBell } from '../bell.tsx'
 import { api } from '../lib/api.ts'
 import { useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
+import { friendUrl } from '../lib/links.ts'
 import { Button, Toggle, useRun, useToast } from '../ui.tsx'
 
 interface Props { data: CustomerBooking; onChange: (r: CustomerBooking) => void }
@@ -25,12 +28,13 @@ export function Deposit(props: Props) {
 
 /** A chair that came free before theirs. It is there until somebody takes it. */
 export function Earlier(props: Props & { onTaken: () => void }) {
-  const i = useI18n(), { t } = i, run = useRun(), mine = useMine(props), e = props.data.earlier
+  const i = useI18n(), { t } = i, run = useRun(), mine = useMine(props), e = props.data.earlier, { config: { settings: s } } = useShop(), { booking: b, deposit: d } = props.data
   if (!e) return null
+  const price = sum(movedTo(b.items, quietOff(s, e.date, e.start), d?.state === 'paid' ? d.amount : 0)), money = (n: number) => i.money(n, s.currency)
   return (
     <section className="panel stack ahead" aria-label={t('soonerTitle')}><h2>{t('soonerTitle')}</h2>
-      <p className="lead num">{i.date(e.date, { weekday: 'long', day: 'numeric', month: 'long' })}{t('comma')}<bdi>{i.time(e.start)}</bdi></p>
-      <div className="row"><Button busy={run.busy} onClick={() => run(async () => { await mine('move', { ...e, barberId: props.data.booking.barberId }); props.onTaken() })}>{t('soonerTake')}</Button></div></section>
+      <p className="lead num">{i.date(e.date, { weekday: 'long', day: 'numeric', month: 'long' })}{t('comma')}<bdi>{i.time(e.start)}</bdi></p>{price !== b.price && <p>{t('newPrice', { n: money(price), m: money(b.price) })}</p>}
+      <div className="row"><Button busy={run.busy} onClick={() => run(async () => { await mine('move', { ...e, barberId: b.barberId, price }); props.onTaken() })}>{t('soonerTake')}</Button></div></section>
   )
 }
 
@@ -39,4 +43,24 @@ export function BookingBell(props: Props) {
   const { t } = useI18n(), toast = useToast(), run = useRun(), mine = useMine(props), { booking: b, sooner } = props.data, bell = useBell('customer', { tickets: [{ code: b.code, phone: b.phone }] })
   return <><BellRow bell={bell} why="bellBooking" code={b.code} />
     {bell.state === 'on' && sooner !== null && <Toggle label={t('soonerAsk')} on={sooner} onChange={on => void run(async () => { await mine('sooner', { on }); if (on) toast(t('soonerOn')) })} />}</>
+}
+
+/** What friends of theirs brought, and their own link to send. */
+export function Friend(props: Props) {
+  const i = useI18n(), { t } = i, { config: { settings: s } } = useShop(), run = useRun(), toast = useToast(), f = props.data.friend, b = props.data.booking, money = (n: number) => i.money(n, s.currency)
+  if (!f) return null
+  const link = async () => {
+    if (f.code) return friendUrl(s.bookingUrl, f.code)
+    const r = await api<CustomerBooking>('POST', 'my/friend', { code: b.code, phone: b.phone }); props.onChange(r)
+    return friendUrl(s.bookingUrl, r.friend!.code)
+  }
+  const copy = async (url: string) => { await navigator.clipboard.writeText(url); toast(t('copied')) }
+  const send = async () => { const url = await link(); try { await navigator.share({ title: i.text(s, 'shopName'), text: t('friendSay', { n: i.text(s, 'shopName') }), url }) } catch (e) { if ((e as Error).name !== 'AbortError') await copy(url) } }
+  return (
+    <section className="panel stack" aria-label={t('friendTitle')}>
+      {f.waiting.length > 0 && <div className="ahead"><b>{t('friendWaiting', { n: money(f.waiting[0]) })}</b><p>{t(f.waiting.length > 1 ? 'friendWaitingMore' : 'friendWaitingText')}</p></div>}
+      {f.off > 0 && <><div><h2>{t('friendTitle')}</h2><p className="muted">{t('friendText', { n: money(f.off) })}</p></div>
+        <div className="row">{'share' in navigator && <Button busy={run.busy} onClick={() => void run(send)}><Send size={18} className="flip" />{t('friendSend')}</Button>}<Button kind={'share' in navigator ? 'line' : 'main'} busy={run.busy} onClick={() => void run(async () => copy(await link()))}><Copy size={18} />{t('copyLink')}</Button></div></>}
+    </section>
+  )
 }

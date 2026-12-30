@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { onWall } from '../../shared/cuts.ts'
+import { quietOff } from '../../shared/quiet.ts'
 import { hhmm, minutes } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Area, Button, Field, Select, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
@@ -36,6 +37,7 @@ export function AddSheet({ kind, onClose, at, barber }: { kind: AddKind; onClose
           <fieldset><legend>{t('tabServices')}</legend><div className="row chips">{s.services.filter(x => x.active).map(x => <button key={x.id} type="button" className="chip" aria-pressed={ids.includes(x.id)} onClick={() => setIds(l => l.includes(x.id) ? l.filter(y => y !== x.id) : [...l, x.id])}>{i.of(x)}</button>)}</div></fieldset></>}
         {who}
         {mode !== 'queue' && <div className="grid2"><Field label={t('date')} type="date" value={date} onChange={e => setDate(e.target.value)} required />{mode === 'booking' && <Field label={t('time')} type="time" step={300} value={time} onChange={e => setTime(e.target.value)} required />}{mode === 'block' && <Field label={t('lastDay')} type="date" min={date} value={until > date ? until : date} onChange={e => setUntil(e.target.value)} required />}</div>}
+        {mode === 'booking' && quietOff(s.settings, date, minutes(time)) > 0 && <p className="note" role="status">{t('quiet')}{t('comma')}{t('percentOff', { n: quietOff(s.settings, date, minutes(time)) })}</p>}
         {mode === 'booking' && <div className="grid2"><Select label={t('repeat')} value={weeks} onChange={setWeeks} options={[{ value: '0', label: t('once') }, { value: '1', label: t('everyWeek') }, ...[2, 3, 4, 5, 6].map(n => ({ value: String(n), label: t('everyWeeks', { n }) }))]} />{weeks !== '0' && <Field label={t('howMany')} type="number" min={2} max={26} dir="ltr" value={times} onChange={e => setTimes(e.target.value)} />}</div>}
         {mode === 'block' && <><Toggle label={t('wholeDay')} on={whole} onChange={setWhole} />{!whole && <div className="grid2"><Field label={t('from')} type="time" step={300} value={time} onChange={e => setTime(e.target.value)} required /><Field label={t('to')} type="time" step={300} value={end} onChange={e => setEnd(e.target.value)} required /></div>}<Field label={t('reason')} hint={t('optional')} value={note} onChange={e => setNote(e.target.value)} maxLength={60} dir="auto" /></>}
         {mode === 'booking' && <><Area label={t('note')} hint={t('optional')} rows={2} value={note} onChange={setNote} max={200} auto />{s.smsOn && phone && <Toggle label={t('sendConfirm')} on={notify} onChange={setNotify} />}</>}

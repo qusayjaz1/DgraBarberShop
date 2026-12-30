@@ -137,6 +137,11 @@ export async function sampleDatabase(now: Date, midday = false, p: Profile = mai
     db.giftCards.push({ id: newId(), code: randomCode(8), amount: five.price, balance: five.price * 3 / 5, name: db.customers[0].name, customerId: db.customers[0].id, method: 'cash', date: addDays(today, -40), createdAt: addDays(today, -40) + 'T12:00:00Z', pass: { serviceId: fade.id, name: fade.name, nameAr: fade.nameAr, nameHe: fade.nameHe, visits: 5, left: 3 } })
     s.dates = [3, 4].map(n => ({ date: addDays(today, n), open: 480, close: 1380, closed: false, rest: null, ...(n === 4 && { only: 'queue' as const }) }))
   }
+  // Early afternoons are quiet, so they cost less; and one regular sent a friend who has been.
+  if (!p.team.length) {
+    s.quiet = [{ days: [0, 1, 2, 3], start: 720, end: 900, percent: 20 }]; s.friendOff = 20
+    Object.assign(db.customers[9], { friendCode: randomCode(8), rewards: [{ id: newId(), amount: 20, date: addDays(today, -3) }] })
+  }
   // Three weddings: one to answer, one with a price sent, one booked.
   const groom = (n: number, ahead: number, over: Partial<Wedding>): Wedding => { const c = db.customers[n], x = packs[over.people && over.people > 1 ? 1 : 0]; return { id: newId(), code: randomCode(), name: c.name, phone: c.phone, lang: 'en', packageId: x.id, pack: { id: x.id, name: x.name, nameAr: x.nameAr, nameHe: x.nameHe }, estimate: x.price, minutes: x.minutes, barberId: 'any', date: addDays(today, ahead), ready: 960, place: 'shop', address: '', people: 1, trial: false, note: '', status: 'new', offer: null, createdAt: now.toISOString(), ...over } }
   const booked = groom(20, 16, { status: 'accepted', people: 5, offer: { price: 750, deposit: 200, start: 780, end: 930, barberIds: ['b1', 'b3'], note: '', trial: null } })
@@ -155,7 +160,7 @@ export async function sampleDatabase(now: Date, midday = false, p: Profile = mai
   const fresh = db.bookings.filter(b => b.status === 'done').at(-1)!
   db.reviews.push({ id: newId(), bookingId: fresh.id, name: fresh.name.split(' ')[0], barberId: fresh.barberId, rating: 5, text: 'Asked for a low fade and got exactly that.', createdAt: now.toISOString(), status: 'pending' })
   db.messages = db.bookings.filter(b => b.status === 'booked').slice(0, 5).map((b, i) => ({ ...fromTemplate(db, i % 2 ? 'reminder' : 'confirm', b, 'https://your-shop.example/my'), id: newId(), to: b.customerId, createdAt: new Date(now.getTime() - i * 47 * 60e3).toISOString(), status: 'notSent' as const })).map(({ customerId: _, ...m }) => m)
-  db.bookings.filter(b => b.source === 'online').forEach((b, i) => { const via = ([undefined, 'google', 'instagram', 'google', 'poster', undefined, 'instagram', 'google', 'back'] as const)[i % 9]; if (via) b.via = via })
+  db.bookings.filter(b => b.source === 'online').forEach((b, i) => { const via = ([undefined, 'google', 'instagram', 'google', 'poster', undefined, 'instagram', 'google', 'back', 'friend', 'card'] as const)[i % 11]; if (via) b.via = via })
   return db
 }
 

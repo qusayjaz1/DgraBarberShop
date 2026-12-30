@@ -17,14 +17,14 @@ describe('where bookings come from', () => {
     const s = setup(), o = await s.owner()
     await s.book({ via: 'google' }); await s.book({ via: 'instagram', start: 660, phone: '0597777777' }); await s.book({ via: 'google', start: 720, phone: '0598888888' }); await s.book({ via: '<b>', start: 780, phone: '0596666666' })
     const r = (await s.call('GET', `staff/report?from=${TOMORROW}&to=${TOMORROW}`, undefined, o)).body
-    expect(r.byVia).toEqual({ google: 2, instagram: 1, poster: 0, back: 0, other: 1 })
+    expect(r.byVia).toEqual({ google: 2, instagram: 1, poster: 0, friend: 0, card: 0, back: 0, other: 1 })
   })
   test('leaves out what was cancelled and what the staff typed in, and customers are not shown it', async () => {
     const s = setup(), o = await s.owner(), b = (await s.book({ via: 'poster' })).body
     expect(JSON.stringify(b)).not.toContain('poster')
     await mine(s, 'cancel', b.booking.code)
     await s.call('POST', 'staff/bookings', { name: 'Typed', phone: '', serviceIds: ['svc1'], barberId: 'b1', date: TOMORROW, start: 600 }, o)
-    expect((await s.call('GET', `staff/report?from=${TOMORROW}&to=${TOMORROW}`, undefined, o)).body.byVia).toEqual({ google: 0, instagram: 0, poster: 0, back: 0, other: 0 })
+    expect((await s.call('GET', `staff/report?from=${TOMORROW}&to=${TOMORROW}`, undefined, o)).body.byVia).toEqual({ google: 0, instagram: 0, poster: 0, friend: 0, card: 0, back: 0, other: 0 })
   })
 })
 

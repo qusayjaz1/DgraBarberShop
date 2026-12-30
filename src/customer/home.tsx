@@ -9,6 +9,7 @@ import { go } from '../lib/router.ts'
 import { Button, CutPic, Link, ProductPic, Rolling } from '../ui.tsx'
 import { tileOf } from '../heads.ts'
 import { useDayName, useRange } from './parts.tsx'
+import { QuietList } from './quiet.tsx'
 
 export const Stars = ({ n }: { n: number }) => { const { t } = useI18n(); return <span className="stars" role="img" aria-label={t('star', { n })}>{[1, 2, 3, 4, 5].map(i => <Star key={i} size={15} className={i <= n ? 'on' : ''} />)}</span> }
 
@@ -34,7 +35,8 @@ export function Home() {
 
       <section className="band prices"><div className="wrap split">
         <div><h2>{t('services')}</h2>{s.loyaltyEvery > 0 && <div className="card-line"><StampRow every={s.loyaltyEvery} stamps={s.loyaltyEvery} /><p>{t('loyaltyLine', { n: s.loyaltyEvery })}</p></div>}
-          {packs.length > 0 && <div className="packs"><h3>{t('prepaid')}</h3><ul>{packs.map(x => <li key={x.id}><span>{i.of(x)}</span><b className="num">{t('packLine', { n: x.pack!.visits, p: i.money(x.pack!.price, s.currency) })}</b></li>)}</ul><p className="muted">{t('packWhere')}</p></div>}</div>
+          {packs.length > 0 && <div className="packs"><h3>{t('prepaid')}</h3><ul>{packs.map(x => <li key={x.id}><span>{i.of(x)}</span><b className="num">{t('packLine', { n: x.pack!.visits, p: i.money(x.pack!.price, s.currency) })}</b></li>)}</ul><p className="muted">{t('packWhere')}</p></div>}
+          {!!s.quiet?.length && <QuietList list={s.quiet} />}</div>
         <ul className="price-list">{c.services.map(x => <li key={x.id}><button type="button" onClick={() => go('book', { serviceId: x.id })}><span className="price-name">{i.of(x)}</span><span className="muted num">{range(x).time}</span><strong className="num">{range(x).price}</strong><ArrowRight size={18} className="flip" /></button></li>)}</ul>
       </div></section>
 

@@ -8,7 +8,7 @@ import { StampRow } from '../customer/home.tsx'
 import { Area, Button, Confirm, Face, Segments, Sheet } from '../ui.tsx'
 import { History } from './booking-sheet.tsx'
 import { ClientPictures } from './pictures.tsx'
-import { bookingUrl } from './qr.tsx'
+import { bookingUrl } from '../lib/links.ts'
 import { useAct, useStaff, whatsappLink } from './state.tsx'
 
 export function Clients() {

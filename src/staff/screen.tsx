@@ -4,7 +4,8 @@ import { useI18n } from '../lib/i18n.tsx'
 import { go } from '../lib/router.ts'
 import { Wordmark } from '../logo.tsx'
 import { ease } from '../ui.tsx'
-import { bookingUrl, Qr } from './qr.tsx'
+import { bookingUrl } from '../lib/links.ts'
+import { Qr } from './qr.tsx'
 import { useStaff } from './state.tsx'
 
 /** Strangers read this from the sofa, so it says a first name and nothing else about anyone. */

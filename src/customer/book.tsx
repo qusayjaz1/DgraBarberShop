@@ -3,13 +3,14 @@ import { ArrowLeft, CalendarPlus, Check, Download, UserPlus, X } from 'lucide-re
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CustomerBooking, FadeHeight } from '../../shared/types.ts'
 import { asDone } from '../../shared/prices.ts'
+import { atQuiet, quietOff } from '../../shared/quiet.ts'
 import { hhmm } from '../../shared/time.ts'
 import { canFade, tileOf } from '../heads.ts'
 import { api } from '../lib/api.ts'
 import { useInnerSwipe } from '../lib/drag.ts'
 import { remembered, tickets, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
-import { carried, go, handoff, keepVia, viaHere } from '../lib/router.ts'
+import { carried, go, friendHere, handoff, keepVia, viaHere } from '../lib/router.ts'
 import { Area, Button, CutPic, ease, Face, Field, Select, useRun, useToast } from '../ui.tsx'
 import { BookingBell, Deposit } from './ahead.tsx'
 import { TicketCard, TimePicker, useRange, type Picked } from './parts.tsx'
@@ -41,7 +42,8 @@ function Steps() {
   const mine = serviceIds.map(service).filter(x => x !== undefined), items = [...mine, ...party.map(g => service(g.serviceId)).filter(x => x !== undefined)], all = [...new Set(items.map(x => x.id))]
   const able = c.barbers.filter(b => !b.serviceIds || all.every(s => b.serviceIds!.includes(s))), barber = c.barbers.find(b => b.id === barberId)
   // Every barber may have their own price and time. "Anyone" is the lowest price that is free, as the shop's side picks it too.
-  const sums = (b: (typeof able)[number]) => items.map(x => asDone(x, b)).reduce((n, x) => ({ price: n.price + x.price, length: n.length + x.duration }), { price: 0, length: 0 })
+  const off = when.start === null ? 0 : quietOff(c.settings, when.date, when.start), priced = <T extends (typeof items)[number]>(list: T[], b?: (typeof able)[number]) => atQuiet(list.map(x => asDone(x, b)), off)
+  const sums = (b: (typeof able)[number]) => priced(items, b).reduce((n, x) => ({ price: n.price + x.price, length: n.length + x.duration }), { price: 0, length: 0 })
   const open = (barber ? [barber] : when.start !== null && when.who ? able.filter(b => when.who!.includes(b.id)) : able).map(b => ({ b, ...sums(b) })).sort((x, y) => x.price - y.price), pick = open[0]?.b
   const price = open[0]?.price ?? 0, from = !barber && when.start === null && open.some(x => x.price > price), cheap = open.filter(x => x.price === price), length = cheap.every(x => x.length === cheap[0].length) ? cheap[0]?.length : undefined
   const differ = able.some(b => sums(b).price !== sums(able[0]).price || sums(b).length !== sums(able[0]).length), shown = barber ? [barber] : c.barbers
@@ -66,7 +68,7 @@ function Steps() {
     if (!name.trim() || phone.replace(/\D/g, '').length < 9) return
     void run(async () => {
       try {
-        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds: mine.map(x => x.id), styleId: cut ? styleId : '', fade: cut && canFade(cut.art) ? fade : '', guests: party.map(g => ({ name: g.name, serviceIds: [g.serviceId] })), barberId, date: when.date, start: when.start, price, lang: i.lang, note, via: viaHere() })
+        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds: mine.map(x => x.id), styleId: cut ? styleId : '', fade: cut && canFade(cut.art) ? fade : '', guests: party.map(g => ({ name: g.name, serviceIds: [g.serviceId] })), barberId, date: when.date, start: when.start, price, lang: i.lang, note, via: viaHere(), friend: friendHere() })
         tickets.add({ code: r.booking.code, phone }); remembered.set('name', name); remembered.set('phone', phone); setDone(r); void refresh()
         // The chair is theirs by now, so a picture that did not go is only that.
         if (picture) await api<CustomerBooking>('POST', 'my/picture', { code: r.booking.code, phone, data: picture }).then(setDone).catch(() => toast(t('picFailed'), true))
@@ -107,13 +109,13 @@ function Steps() {
               <Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" hint={t('phoneHint')} error={tried && phone.replace(/\D/g, '').length < 9 ? t('e_phone') : ''} />
               <Area label={t('note')} hint={t('noteHint')} value={note} onChange={setNote} rows={2} max={160} auto />
               <PicturePick value={picture} onPick={setPicture} />
-              {c.settings.depositAsk > 0 && mine.length > 0 && <p className="ahead">{t('dueNotice', { n: money(Math.min(c.settings.depositAsk, mine.reduce((n, x) => n + asDone(x, pick).price, 0))) })}</p>}
+              {c.settings.depositAsk > 0 && mine.length > 0 && <p className="ahead">{t('dueNotice', { n: money(Math.min(c.settings.depositAsk, priced(mine, pick).reduce((n, x) => n + x.price, 0))) })}</p>}
             </form>}
           </motion.div>
         </AnimatePresence>
       </div>
       <aside className="booking-side">
-        <TicketCard items={items.map(x => asDone(x, pick))} from={from} cut={cut && { ...cut, fade }} people={guests.map(g => g.name.trim()).filter(Boolean)} barber={barberId === 'any' ? t('anyone') : i.of(barber)} date={when.start !== null ? when.date : undefined} start={when.start ?? undefined} end={when.start !== null && length ? when.start + length : undefined} price={price} />
+        <TicketCard items={priced(items, pick)} from={from} cut={cut && { ...cut, fade }} people={guests.map(g => g.name.trim()).filter(Boolean)} barber={barberId === 'any' ? t('anyone') : i.of(barber)} date={when.start !== null ? when.date : undefined} start={when.start ?? undefined} end={when.start !== null && length ? when.start + length : undefined} price={price} />
       </aside>
       <div className="dock"><span className="dock-sum"><small className="muted">{when.start !== null ? <>{i.date(when.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi className="num">{hhmm(when.start)}</bdi></> : items.length ? cut ? i.of(cut) : i.names(mine) : t('step1')}</small>{items.length > 0 && <strong className="num">{from ? t('fromPrice', { n: money(price) }) : money(price)}</strong>}</span>
         {step < 3 ? <Button disabled={!ready} onClick={forward}>{t('next')}</Button> : <Button type="submit" form="details" busy={run.busy}>{t('confirm')}</Button>}
