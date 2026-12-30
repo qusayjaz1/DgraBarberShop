@@ -224,3 +224,6 @@ select { appearance: none; padding-inline-end: 40px; background: var(--bg-field)
 /* The offer to be told on this phone. */
 .bell { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 16px; border-radius: var(--control-r); background: var(--bg-soft); text-align: start } .bell > svg { flex: none; align-self: flex-start; margin-block-start: 1px } .bell .grow { flex: 1 1 200px; min-inline-size: 0 } .bell p { margin: 2px 0 0; font-size: 14px } .bell.is-on > svg { color: var(--brand) }
 .bell-how { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 6px } .bell-how svg { display: inline-block; vertical-align: -3px }
+
+/* Money asked ahead, and a chair that came free sooner. */
+.ahead { box-shadow: inset 0 0 0 1.5px var(--brand) } p.ahead { margin: 0; padding: 12px 16px; border-radius: var(--control-r); background: var(--bg-soft) } .ahead.done { box-shadow: none } .ahead-how { white-space: pre-line; font-size: 18px }

@@ -162,7 +162,7 @@ describe('running every shop', () => {
   })
   test('one shop in trouble does not stop the others', async () => {
     const p = platform({ smsOn: true }), admin = await p.admin(), a = await p.live(admin), b = await p.live(admin, { name: 'Second Chair', phone: '0592223333' }); await p.book(b.shop); p.sent.length = 0
-    const found = await p.store.get(`s/${a.shop}/db`); await p.store.set(`s/${a.shop}/db`, { broken: true, version: 5 }, found!.etag)
+    const found = await p.store.get(`s/${a.shop}/db`); await p.store.set(`s/${a.shop}/db`, { broken: true, version: 6 }, found!.etag)
     p.setNow(new Date('2026-01-07T06:30:00Z')); await p.app.tick('https://fade.test')
     expect(p.sent).toHaveLength(1)
     expect((await p.call('GET', 'platform/shops')).body.shops.map((x: any) => x.id)).toContain(b.shop)

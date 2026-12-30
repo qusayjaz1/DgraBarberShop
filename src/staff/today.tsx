@@ -19,6 +19,7 @@ export function Today() {
   const bell = useBell('staff', {}), [later, setLater] = useState(() => !!remembered.get('bell-later')), ask = !later && (bell.state === 'off' || bell.state === 'home')
   const list = s.bookings.filter(b => b.date === s.today && b.status !== 'cancelled').sort((a, b) => a.start - b.start)
   const next = list.filter(b => b.status === 'booked'), past = list.filter(b => b.status === 'done' || b.status === 'noshow').reverse()
+  const check = s.bookings.filter(b => b.saidPaid && b.due && !b.deposit && b.status === 'booked' && b.date >= s.today).sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)
   const team = s.barbers.filter(b => (owner || b.id === s.session.barberId) && (b.active || list.some(x => x.barberId === b.id)))
   return (
     <>
@@ -26,6 +27,7 @@ export function Today() {
         <div className="row"><Button onClick={() => setAdd('booking')}><CalendarPlus size={18} />{t('addBooking')}</Button><Button kind="line" onClick={() => setAdd('queue')}><UserPlus size={18} />{t('addWalkin')}</Button><Button kind="line" onClick={() => setAdd('block')}><Ban size={18} />{t('blockTime')}</Button></div></header>
       <dl className="tally"><div><dt>{t('bookedToday')}</dt><dd><Rolling value={next.length} /></dd></div><div><dt>{t('doneToday')}</dt><dd><Rolling value={past.filter(b => b.status === 'done').length} /></dd></div><div><dt>{t('takenToday')}</dt><dd className="num">{i.money(s.taken, s.settings.currency)}</dd></div></dl>
       {ask && <BellRow bell={bell} why="bellStaff" onLater={() => { remembered.set('bell-later', '1'); setLater(true) }} />}
+      {check.length > 0 && <section className="stack"><h2>{t('dueToCheck')}</h2><ul className="rows">{check.map(b => <Row key={b.id} b={b} day />)}</ul></section>}
       <Board team={team} list={list} />
       <div className="today-cols">
         <section><h2>{t('upNext')}</h2>{next.length ? <ul className="rows">{next.slice(0, 8).map(b => <Row key={b.id} b={b} />)}</ul> : <p className="empty">{t('noBookings')}</p>}
@@ -83,7 +85,7 @@ export function Row({ b, day }: { b: Booking; day?: boolean }) {
       <span className="line-time num">{day && <small>{i.date(b.date, { day: 'numeric', month: 'short' })}</small>}{i.time(b.start)}</span>
       {b.cut ? <span className="mini-tile" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span> : <span className="mini-tile" />}
       <span className="grow"><b><bdi>{b.name}</bdi></b><small>{i.names(b.items)}{owner && <>{t('comma')}{i.of(s.barbers.find(x => x.id === b.barberId))}</>}</small></span>
-      {b.payment ? <span className="num">{i.money(b.payment.amount, s.settings.currency)}</span> : late ? <span className="status status-noshow">{t('late')}</span> : b.status !== 'booked' && <Status s={b.status} />}
+      {b.payment ? <span className="num">{i.money(b.payment.amount, s.settings.currency)}</span> : late ? <span className="status status-noshow">{t('late')}</span> : b.status === 'booked' && b.due && !b.deposit ? <span className="status">{t(b.saidPaid ? 'dueBadgeCheck' : 'dueBadge')}</span> : b.status !== 'booked' && <Status s={b.status} />}
     </button></motion.li>
   )
 }

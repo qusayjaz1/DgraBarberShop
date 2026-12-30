@@ -3,22 +3,28 @@ import { ArrowLeft, CalendarPlus, Check, Download, UserPlus, X } from 'lucide-re
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CustomerBooking, FadeHeight } from '../../shared/types.ts'
 import { hhmm } from '../../shared/time.ts'
-import { Bell } from '../bell.tsx'
 import { canFade, tileOf } from '../heads.ts'
 import { api } from '../lib/api.ts'
 import { useInnerSwipe } from '../lib/drag.ts'
 import { remembered, tickets, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
-import { go, handoff } from '../lib/router.ts'
+import { carried, go, handoff } from '../lib/router.ts'
 import { Area, Button, CutPic, ease, Face, Field, Select, useRun } from '../ui.tsx'
+import { BookingBell, Deposit } from './ahead.tsx'
 import { TicketCard, TimePicker } from './parts.tsx'
 
 interface Guest { key: number; name: string; serviceId: string }
 
+/** From "time for your next cut": last time's cut and barber are picked already, when this phone knows that visit. */
 export function Book() {
+  const [ticket] = useState(() => { const code = carried('again'); return code ? tickets.here().find(x => x.code === code) : undefined }), [ready, setReady] = useState(!ticket)
+  useEffect(() => { if (ticket) void api<CustomerBooking>('POST', 'my/find', ticket).then(({ booking: b }) => go('book', { styleId: b.cut?.id, fade: b.cut?.fade, serviceIds: b.items.map(x => x.id), barberId: b.barberId, again: true })).catch(() => {}).then(() => setReady(true)) }, [])
+  return ready ? <Steps /> : <div className="wrap booking" aria-busy="true" />
+}
+function Steps() {
   const i = useI18n(), { t } = i, { config: c, refresh } = useShop(), run = useRun(), top = useRef<HTMLHeadingElement>(null), money = (n: number) => i.money(n, c.settings.currency)
   const start = useMemo(() => handoff, []), known = (id?: string) => c.services.some(s => s.id === id)
-  const [step, setStep] = useState(0), [dir, setDir] = useState(1)
+  const [step, setStep] = useState(() => start.again && start.serviceIds?.length && start.serviceIds.every(known) && c.barbers.some(b => b.id === start.barberId && (!b.serviceIds || start.serviceIds!.every(x => b.serviceIds!.includes(x)))) ? 2 : 0), [dir, setDir] = useState(1)
   const [styleId, setStyle] = useState(() => c.styles.some(x => x.id === start.styleId) ? start.styleId! : ''), [fade, setFade] = useState<FadeHeight | ''>(start.fade ?? '')
   const [serviceIds, setServices] = useState<string[]>(() => (start.serviceIds ?? [start.serviceId ?? c.styles.find(x => x.id === start.styleId)?.serviceId ?? '']).filter(known))
   const [guests, setGuests] = useState<Guest[]>([]), key = useRef(0)
@@ -59,7 +65,7 @@ export function Book() {
       } catch (e) { if ((e as Error).message === 'taken') { setWhen(w => ({ ...w, start: null })); move(2) } throw e }
     })
   }
-  if (done) return <Booked data={done} heading={top} />
+  if (done) return <Booked data={done} onChange={setDone} heading={top} />
 
   const titles = ['step1', 'step2', 'step3', 'step4'] as const
   return (
@@ -92,6 +98,7 @@ export function Book() {
               <Field label={t('name')} value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={60} dir="auto" error={tried && !name.trim() ? t('e_name') : ''} />
               <Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" hint={t('phoneHint')} error={tried && phone.replace(/\D/g, '').length < 9 ? t('e_phone') : ''} />
               <Area label={t('note')} hint={t('noteHint')} value={note} onChange={setNote} rows={2} max={160} auto />
+              {c.settings.depositAsk > 0 && mine.length > 0 && <p className="ahead">{t('dueNotice', { n: money(Math.min(c.settings.depositAsk, mine.reduce((n, x) => n + x.price, 0))) })}</p>}
             </form>}
           </motion.div>
         </AnimatePresence>
@@ -106,14 +113,14 @@ export function Book() {
   )
 }
 
-function Booked({ data, heading }: { data: CustomerBooking; heading: React.RefObject<HTMLHeadingElement | null> }) {
+function Booked({ data, onChange, heading }: { data: CustomerBooking; onChange: (r: CustomerBooking) => void; heading: React.RefObject<HTMLHeadingElement | null> }) {
   const i = useI18n(), { t } = i, { config: c } = useShop(), b = data.booking, all = data.party.length > 1 ? data.party : null, visit = { ...b, items: all ? all.flatMap(p => p.items) : b.items, start: Math.min(b.start, ...(all ?? []).map(p => p.start)), end: Math.max(b.end, ...(all ?? []).map(p => p.end)), price: all ? all.reduce((n, p) => n + p.price, 0) : b.price }, barber = i.of(c.barbers.find(x => x.id === b.barberId)), cal = calendarLinks(visit, i.text(c.settings, 'shopName'), i.names(visit.items), i.text(c.settings, 'address'), c.settings.timezone)
   return (
     <div className="wrap booked">
       <div><h1 ref={heading} tabIndex={-1}>{t('booked')}</h1><p className="lead">{t('bookedText')}</p>
         {data.party.length > 1 && <Party data={data} />}
         <div className="row"><Button onClick={() => go('my', { code: b.code, phone: b.phone })}>{t('seeBooking')}</Button><a className="btn btn-line" href={cal.google} target="_blank" rel="noreferrer"><CalendarPlus size={18} />{t('googleCal')}</a>{!__DEMO__ && <a className="btn btn-line" href={cal.ics} download="booking.ics"><Download size={18} />{t('icsCal')}</a>}</div>
-        <Bell why="bellBooking" code={b.code} tickets={[{ code: b.code, phone: b.phone }]} /></div>
+        <Deposit data={data} onChange={onChange} /><BookingBell data={data} onChange={onChange} /></div>
       <TicketCard fresh {...visit} people={data.party.filter(p => p.code !== b.code).map(p => p.name)} barber={barber} footer={<p className="muted">{t('payAtShop')}</p>} />
     </div>
   )

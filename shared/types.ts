@@ -16,6 +16,10 @@ export interface Settings {
   area: string; areaAr: string; areaHe: string; lat: number | null; lng: number | null
   slotMinutes: number; leadMinutes: number; daysAhead: number; cancelHours: number; maxActivePerPhone: number
   queueOn: boolean; loyaltyEvery: number; remindHours: number
+  /** Weeks after a visit when a phone is asked about the next one. 0 is never. */
+  againWeeks: number
+  /** Asked ahead for a booking made online, and how to pay it. 0 is no deposit. The money goes to the shop directly, never through the app. */
+  depositAsk: number; depositLink: string; depositHow: string; depositHowAr: string; depositHowHe: string
   autoConfirm: boolean
   templates: Record<TemplateKey, string>; templatesAr: Record<TemplateKey, string>; templatesHe: Record<TemplateKey, string>
   bookingUrl: string
@@ -63,7 +67,11 @@ export interface Booking {
   /** Shared by people who came together, and by the dates of one standing appointment. */
   group?: string; series?: string
   /** Phones that asked to be told about this booking, and whether the evening before was. */
-  push?: string[]; eve?: boolean
+  push?: string[]; eve?: boolean; /** Asked about the next visit. */ again?: boolean
+  /** Would come sooner, and the last time that was offered. */
+  sooner?: boolean; earlier?: { date: string; start: number }
+  /** A deposit asked for online, and whether the customer says it is paid. Only `deposit` below is money. */
+  due?: number; saidPaid?: boolean
   /** The wedding request this came from, and money paid ahead for it. */
   wedding?: string; /** The trial cut that goes with that wedding. */ trialOf?: string; deposit?: { amount: number; method: PayMethod; date: string }
 }
@@ -88,7 +96,7 @@ export interface Review {
   createdAt: string; status: 'pending' | 'shown' | 'hidden'
 }
 export interface Message {
-  id: string; to: string; name: string; kind: TemplateKey | 'manual' | 'tomorrow' | 'next'; text: string; createdAt: string
+  id: string; to: string; name: string; kind: TemplateKey | 'manual' | 'tomorrow' | 'next' | 'again' | 'earlier' | 'deposit'; text: string; createdAt: string
   status: 'sent' | 'failed' | 'notSent'; /** It went as a notification, not as a text. */ by?: 'push'
 }
 export interface Product extends Named { price: number; cost: number; stock: number; lowAt: number; photo: string; active: boolean }
@@ -113,7 +121,7 @@ export interface Wedding {
 export type WeddingView = Omit<Wedding, 'id' | 'phone' | 'lang' | 'push'>
 
 export interface Database {
-  version: 5
+  version: 6
   secret: string; ownerPinHash: string; ownerPinVersion: number
   settings: Settings; services: Service[]; barbers: Barber[]; bookings: Booking[]; blocks: Block[]
   queue: QueueEntry[]; waitlist: WaitEntry[]; customers: Customer[]; reviews: Review[]; messages: Message[]; photos: Photo[]
@@ -144,6 +152,10 @@ export interface CustomerBooking {
   /** Everyone who came along, this person included. Empty for someone on their own. */
   party: Pick<Booking, 'code' | 'name' | 'date' | 'start' | 'end' | 'items' | 'price' | 'status'>[]; /** How long the ones still booked take together. */ partyMinutes: number
   loyalty: Loyalty; canChange: boolean
+  /** Null when nothing was asked. */
+  deposit: { amount: number; state: 'due' | 'said' | 'paid' } | null
+  /** Whether they want to hear of an earlier chair. Null when that cannot be offered. */
+  sooner: boolean | null; /** One that is free right now. */ earlier: { date: string; start: number } | null
 }
 export interface QueuePlace { code: string; status: QueueEntry['status']; ahead: number; minutes: number; name: string }
 

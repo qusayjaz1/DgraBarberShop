@@ -22,7 +22,7 @@ export function defaultSettings(): Settings {
     phone: '', whatsapp: '', instagram: '', address: '', addressAr: '', addressHe: '', mapsUrl: '',
     currency: '₪', timezone: 'Asia/Jerusalem', countryCode: '972', hours: week(540, 1260), dates: [], area: '', areaAr: '', areaHe: '', lat: null, lng: null,
     slotMinutes: 15, leadMinutes: 30, daysAhead: 30, cancelHours: 2, maxActivePerPhone: 3,
-    queueOn: true, loyaltyEvery: 10, remindHours: 2, autoConfirm: true, bookingUrl: '',
+    queueOn: true, loyaltyEvery: 10, remindHours: 2, againWeeks: 4, depositAsk: 0, depositLink: '', depositHow: '', depositHowAr: '', depositHowHe: '', autoConfirm: true, bookingUrl: '',
     templates: {
       confirm: '{shop}: {name}, your chair is booked for {date} at {time} with {barber}. Code {code}. Change or cancel: {link}',
       reminder: '{shop}: {name}, see you {date} at {time} with {barber}. Need to change it? {link}',
@@ -66,7 +66,7 @@ export function freshDatabase(secret: string): Database {
   const barber = (id: string, name: string, nameAr: string, nameHe: string, specialty: string, specialtyAr: string, specialtyHe: string) => ({ ...newBarber(), id, name, nameAr, nameHe, specialty, specialtyAr, specialtyHe })
   const service = (id: string, name: string, nameAr: string, nameHe: string, duration: number, price: number) => ({ id, name, nameAr, nameHe, duration, price, active: true })
   return {
-    version: 5, secret, ownerPinHash: '', ownerPinVersion: 0, settings: defaultSettings(),
+    version: 6, secret, ownerPinHash: '', ownerPinVersion: 0, settings: defaultSettings(),
     services: [
       service('svc1', 'Classic haircut', 'قصة كلاسيكية', 'תספורת קלאסית', 30, 60), service('svc2', 'Skin fade', 'سكين فيد', 'סקין פייד', 45, 80),
       service('svc3', 'Beard trim', 'تحديد لحية', 'עיצוב זקן', 20, 40), service('svc4', 'Hair and beard', 'شعر ولحية', 'שיער וזקן', 60, 110),
@@ -115,7 +115,7 @@ export function tidyStyles(db: Database) {
 
 /** Opens data saved by the previous version: nothing it holds changes, what it never had is added. */
 function upgrade(db: Database): Database {
-  if (db.version === 5) return db
+  if (db.version === 6) return db
   const fresh = freshDatabase(''), s = db.settings
   s.shopNameHe ??= s.shopName === fresh.settings.shopName ? fresh.settings.shopNameHe : ''
   db.settings = { ...fresh.settings, ...s }
@@ -125,7 +125,7 @@ function upgrade(db: Database): Database {
   for (const b of db.barbers) b.specialtyHe ??= fresh.barbers.find(k => k.id === b.id && k.specialty === b.specialty)?.specialtyHe ?? ''
   for (const b of db.bookings) b.cut ??= null
   const { styles, products, sales, giftCards, expenses, packages, weddings } = fresh
-  return tidyStyles(Object.assign({ styles, products, sales, giftCards, expenses, packages, weddings }, db, { version: 5 as const }))
+  return tidyStyles(Object.assign({ styles, products, sales, giftCards, expenses, packages, weddings }, db, { version: 6 as const }))
 }
 
 export async function loadDatabase(store: Store): Promise<{ db: Database; etag: string }> {

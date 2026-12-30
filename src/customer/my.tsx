@@ -4,8 +4,9 @@ import type { CustomerBooking } from '../../shared/types.ts'
 import { api } from '../lib/api.ts'
 import { remembered, tickets, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
-import { go, handoff } from '../lib/router.ts'
+import { carried, go, handoff } from '../lib/router.ts'
 import { Bell } from '../bell.tsx'
+import { BookingBell, Deposit, Earlier } from './ahead.tsx'
 import { tileOf } from '../heads.ts'
 import { Area, Button, Confirm, CutPic, Field, Segments, Sheet, useRun, useToast } from '../ui.tsx'
 import { Party } from './book.tsx'
@@ -13,11 +14,11 @@ import { StampRow } from './home.tsx'
 import { TicketCard, TimePicker } from './parts.tsx'
 
 export function My() {
-  const { t, error } = useI18n(), toast = useToast(), run = useRun(), start = useMemo(() => handoff, [])
+  const { t, error } = useI18n(), toast = useToast(), run = useRun(), start = useMemo(() => { const code = carried('code'); return code ? { code, phone: tickets.here().find(x => x.code === code)?.phone } : handoff }, [])
   const [code, setCode] = useState(start.code ?? ''), [phone, setPhone] = useState(start.phone ?? remembered.get('phone')), [found, setFound] = useState<CustomerBooking | null>(null), [mine, setMine] = useState<CustomerBooking[]>([])
   const find = useCallback(async (code: string, phone: string) => { const r = await api<CustomerBooking>('POST', 'my/find', { code, phone }); tickets.add({ code: r.booking.code, phone }); setFound(r) }, [])
   useEffect(() => {
-    if (start.code) find(start.code, start.phone ?? '').catch(e => toast(error(e), true))
+    if (start.code && start.phone) find(start.code, start.phone).catch(e => toast(error(e), true))
     void Promise.all(tickets.here().filter(x => !x.wedding).map(x => api<CustomerBooking>('POST', 'my/find', { code: x.code, phone: x.phone }).catch(e => { if (e.message === 'notFound') tickets.drop(x.code); return null }))).then(l => setMine(l.filter(x => x !== null)))
   }, [])
   const onChange = (r: CustomerBooking) => { setFound(r); setMine(l => l.map(x => x.booking.code === r.booking.code ? r : x)) }
@@ -51,9 +52,11 @@ function Mine({ data, onChange, onBack }: { data: CustomerBooking; onChange: (r:
       <div className="stack">
         <h1>{t(`st_${b.status}`)}</h1>
         {data.party.length > 1 && <Party data={data} total />}
+        <Earlier data={data} onChange={onChange} onTaken={() => { toast(t('moved')); void refresh() }} />
+        <Deposit data={data} onChange={onChange} />
         {b.status === 'booked' && <><div className="row"><Button disabled={!data.canChange} onClick={() => setSheet('move')}>{t('change')}</Button><Button kind="line" disabled={!data.canChange} onClick={() => setSheet('cancel')}>{t('cancelBooking')}</Button></div>
           {!data.canChange && <p className="muted">{t('lateNotice', { n: c.settings.cancelHours })}</p>}{!data.canChange && c.settings.phone && <a className="btn btn-line" href={'tel:' + c.settings.phone.replace(/[^\d+]/g, '')}><Phone size={18} />{t('call')} <bdi dir="ltr">{c.settings.phone}</bdi></a>}</>}
-        {b.status === 'booked' && <Bell why="bellBooking" code={b.code} tickets={[who]} />}
+        {b.status === 'booked' && <BookingBell data={data} onChange={onChange} />}
         {(b.status === 'done' || b.status === 'cancelled' || b.status === 'noshow') && <div className="row"><Button onClick={() => go('book', { styleId: b.cut?.id, fade: b.cut?.fade, serviceIds: b.items.map(x => x.id), barberId: b.barberId })}>{t('again')}</Button></div>}
         {b.status === 'done' && !b.reviewed && <form className="panel stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('review', { rating, text }); toast(t('thanks')) }) }}>
           <h2>{t('rate')}</h2><div className="rate" role="radiogroup" aria-label={t('rate')}>{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={t('star', { n })} className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}><Star size={30} /></button>)}</div>

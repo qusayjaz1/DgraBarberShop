@@ -153,5 +153,5 @@ test('a shop saved before all this opens unchanged', async () => {
   for (const b of old.barbers) for (const k of ['dates', 'gap', 'paused', 'anyHours', 'ownsHours', 'otherWeek', 'otherFrom', 'bio', 'bioAr', 'bioHe', 'weddings']) delete b[k]
   for (const k of ['packages', 'weddings']) delete old[k]
   const { db } = await loadDatabase(new MemoryStore([['db', JSON.stringify(old)]]))
-  expect(db.version).toBe(5); expect(db.barbers[0]).toMatchObject({ dates: [], gap: 0, paused: false, ownsHours: true, anyHours: false }); expect(db.packages).toEqual([]); expect(starts(db, WED).length).toBeGreaterThan(10)
+  expect(db.version).toBe(6); expect(db.barbers[0]).toMatchObject({ dates: [], gap: 0, paused: false, ownsHours: true, anyHours: false }); expect(db.packages).toEqual([]); expect(starts(db, WED).length).toBeGreaterThan(10)
 })

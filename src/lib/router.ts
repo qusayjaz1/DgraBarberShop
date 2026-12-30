@@ -37,12 +37,18 @@ export function href(p: Page, at: At = {}) {
 }
 
 /** What the next page should start with, such as a service already picked on the home page. */
-export let handoff: { serviceId?: string; serviceIds?: string[]; barberId?: string; styleId?: string; fade?: 'low' | 'mid' | 'high' | ''; code?: string; phone?: string; date?: string; packageId?: string; plan?: PlanId; per?: Per } = {}
+export let handoff: { serviceId?: string; serviceIds?: string[]; barberId?: string; styleId?: string; fade?: 'low' | 'mid' | 'high' | ''; code?: string; phone?: string; date?: string; packageId?: string; plan?: PlanId; per?: Per; /** Everything is picked but the time. */ again?: boolean } = {}
 export function go(p: Page, carry: typeof handoff = {}, at: At = {}, replace?: boolean) {
   handoff = carry
   const to = href(p, at)
   if (to !== (__DEMO__ ? '#' : '') + path()) { if (replace) history.replaceState(null, '', to); else history.pushState(null, '', to); notify() }
   scrollTo({ top: 0, behavior: 'instant' })
+}
+/** A word a notification added to the address, read once and taken off again. */
+export function carried(name: string) {
+  const v = __DEMO__ ? null : new URLSearchParams(location.search).get(name)
+  if (v) history.replaceState(null, '', location.pathname)
+  return v && /^[A-Z0-9]{4,10}$/.test(v) ? v : ''
 }
 const useHere = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f) }, path)
 export const useRoute = () => { const p = useHere(); return useMemo(() => readRoute(p), [p]) }
