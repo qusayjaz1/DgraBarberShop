@@ -1,5 +1,6 @@
 import qrcode from 'qrcode-generator'
 import { useMemo } from 'react'
+import type { Via } from '../../shared/types.ts'
 import { href, type At, type Page } from '../lib/router.ts'
 
 export function Qr({ url }: { url: string }) {
@@ -8,4 +9,6 @@ export function Qr({ url }: { url: string }) {
 }
 /** A full address someone else can open. The demo has none, so it shows what one looks like. */
 export const fullUrl = (page: Page, at?: At) => (__DEMO__ ? 'https://your-shop.example' : location.origin) + href(page, at).replace(/^#/, '').replace(/^\/$/, '')
+/** The same page, and the shop sees how many bookings came through this link. */
+export const urlFrom = (set: string, via: Via) => { const u = new URL(bookingUrl(set)); u.searchParams.set('from', via); return u.href }
 export const bookingUrl = (set: string) => set || fullUrl('home')

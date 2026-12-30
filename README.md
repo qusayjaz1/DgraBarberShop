@@ -11,6 +11,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Book for up to four people at once, one after another in the same chair
 - Join the walk-in queue from a phone and watch the place in line
 - Move, cancel or repeat a booking with the code and phone number, alone or for the whole group
+- Show the barber a picture of the cut, and find the cuts their barber saved, to book the same again
 - Waitlist for full days, loyalty card, reviews, calendar links, products on the shelf
 
 - On a phone: tabs at the bottom to tap or slide along, and pages to swipe between
@@ -25,6 +26,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Drag to pay, so a stray touch never takes money; two taps do the same
 - Start, finish, take payment and tips, sell products, take gift cards, no-show, move, cancel, undo
 - Standing appointments every 1 to 8 weeks, and time off over several days
+- See the picture a client sent, and save the finished cut for next time
 - Notes on what each client likes, past visits, and who has not been back in six weeks
 
 **Owner**
@@ -33,6 +35,8 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Every chair at once, the whole calendar, all clients
 - Revenue, tips, pay, expenses and what the shop keeps; takings by cash, card and transfer; busiest hours; CSV
 - Haircut wall, products and stock, gift cards, services, prices, team, hours, reviews, photos, message texts
+- Links for Google and Instagram, and how many bookings came through each, through the poster and after a reminder
+- After a visit: a question about the next cut, one more for people who stay away, and the same request for a Google review to everyone
 - A poster with a QR code for the mirror, and a waiting-room screen for a TV
 
 **Admin** (`/admin`)

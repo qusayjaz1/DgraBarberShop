@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Phone, Star } from 'lucide-react'
+import { ExternalLink, Phone, Star } from 'lucide-react'
 import type { CustomerBooking } from '../../shared/types.ts'
 import { api } from '../lib/api.ts'
 import { remembered, tickets, useShop } from '../lib/data.tsx'
@@ -12,6 +12,7 @@ import { Area, Button, Confirm, CutPic, Field, Segments, Sheet, useRun, useToast
 import { Party } from './book.tsx'
 import { StampRow } from './home.tsx'
 import { TicketCard, TimePicker } from './parts.tsx'
+import { MyPictures } from './pictures.tsx'
 
 export function My() {
   const { t, error } = useI18n(), toast = useToast(), run = useRun(), start = useMemo(() => { const code = carried('code'); return code ? { code, phone: tickets.here().find(x => x.code === code)?.phone } : handoff }, [])
@@ -58,9 +59,11 @@ function Mine({ data, onChange, onBack }: { data: CustomerBooking; onChange: (r:
           {!data.canChange && <p className="muted">{t('lateNotice', { n: c.settings.cancelHours })}</p>}{!data.canChange && c.settings.phone && <a className="btn btn-line" href={'tel:' + c.settings.phone.replace(/[^\d+]/g, '')}><Phone size={18} />{t('call')} <bdi dir="ltr">{c.settings.phone}</bdi></a>}</>}
         {b.status === 'booked' && <BookingBell data={data} onChange={onChange} />}
         {(b.status === 'done' || b.status === 'cancelled' || b.status === 'noshow') && <div className="row"><Button onClick={() => go('book', { styleId: b.cut?.id, fade: b.cut?.fade, serviceIds: b.items.map(x => x.id), barberId: b.barberId })}>{t('again')}</Button></div>}
+        {b.status === 'done' && c.settings.googleReview && <section className="panel stack" aria-label={t('googleTitle')}><div><h2>{t('googleTitle')}</h2><p className="muted">{t('googleText')}</p></div><div><a className="btn btn-line" href={c.settings.googleReview} target="_blank" rel="noreferrer"><ExternalLink size={18} />{t('googleWrite')}</a></div></section>}
         {b.status === 'done' && !b.reviewed && <form className="panel stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('review', { rating, text }); toast(t('thanks')) }) }}>
           <h2>{t('rate')}</h2><div className="rate" role="radiogroup" aria-label={t('rate')}>{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={t('star', { n })} className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}><Star size={30} /></button>)}</div>
           <Area label={t('rateText')} hint={t('noteHint')} value={text} onChange={setText} max={400} auto /><Button type="submit" disabled={!rating} busy={run.busy}>{t('sendReview')}</Button></form>}
+        <MyPictures data={data} onChange={onChange} />
         {l.every > 0 && <div className="panel loyalty"><h2>{t('loyalty')}</h2><StampRow every={l.every} stamps={l.stamps} /><p>{l.free ? t('loyaltyFree') : t('loyaltyLeft', { n: l.every - l.stamps })}</p></div>}
         <button type="button" className="text-btn" onClick={onBack}>{t('findTitle')}</button>
       </div>

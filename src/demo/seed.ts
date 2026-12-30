@@ -148,6 +148,7 @@ export async function sampleDatabase(now: Date, midday = false, p: Profile = mai
   const fresh = db.bookings.filter(b => b.status === 'done').at(-1)!
   db.reviews.push({ id: newId(), bookingId: fresh.id, name: fresh.name.split(' ')[0], barberId: fresh.barberId, rating: 5, text: 'Asked for a low fade and got exactly that.', createdAt: now.toISOString(), status: 'pending' })
   db.messages = db.bookings.filter(b => b.status === 'booked').slice(0, 5).map((b, i) => ({ ...fromTemplate(db, i % 2 ? 'reminder' : 'confirm', b, 'https://your-shop.example/my'), id: newId(), to: b.customerId, createdAt: new Date(now.getTime() - i * 47 * 60e3).toISOString(), status: 'notSent' as const })).map(({ customerId: _, ...m }) => m)
+  db.bookings.filter(b => b.source === 'online').forEach((b, i) => { const via = ([undefined, 'google', 'instagram', 'google', 'poster', undefined, 'instagram', 'google', 'back'] as const)[i % 9]; if (via) b.via = via })
   return db
 }
 

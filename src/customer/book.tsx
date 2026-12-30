@@ -8,16 +8,17 @@ import { api } from '../lib/api.ts'
 import { useInnerSwipe } from '../lib/drag.ts'
 import { remembered, tickets, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
-import { carried, go, handoff } from '../lib/router.ts'
-import { Area, Button, CutPic, ease, Face, Field, Select, useRun } from '../ui.tsx'
+import { carried, go, handoff, keepVia, viaHere } from '../lib/router.ts'
+import { Area, Button, CutPic, ease, Face, Field, Select, useRun, useToast } from '../ui.tsx'
 import { BookingBell, Deposit } from './ahead.tsx'
 import { TicketCard, TimePicker } from './parts.tsx'
+import { PicturePick } from './pictures.tsx'
 
 interface Guest { key: number; name: string; serviceId: string }
 
 /** From "time for your next cut": last time's cut and barber are picked already, when this phone knows that visit. */
 export function Book() {
-  const [ticket] = useState(() => { const code = carried('again'); return code ? tickets.here().find(x => x.code === code) : undefined }), [ready, setReady] = useState(!ticket)
+  const [ticket] = useState(() => { const code = carried('again'); if (code) keepVia('back'); return code ? tickets.here().find(x => x.code === code) : undefined }), [ready, setReady] = useState(!ticket)
   useEffect(() => { if (ticket) void api<CustomerBooking>('POST', 'my/find', ticket).then(({ booking: b }) => go('book', { styleId: b.cut?.id, fade: b.cut?.fade, serviceIds: b.items.map(x => x.id), barberId: b.barberId, again: true })).catch(() => {}).then(() => setReady(true)) }, [])
   return ready ? <Steps /> : <div className="wrap booking" aria-busy="true" />
 }
@@ -30,7 +31,7 @@ function Steps() {
   const [guests, setGuests] = useState<Guest[]>([]), key = useRef(0)
   const [barberId, setBarber] = useState(() => start.barberId && c.barbers.some(b => b.id === start.barberId) ? start.barberId : '')
   const [when, setWhen] = useState<{ date: string; start: number | null }>({ date: '', start: null })
-  const [name, setName] = useState(remembered.get('name')), [phone, setPhone] = useState(remembered.get('phone')), [note, setNote] = useState(''), [tried, setTried] = useState(false)
+  const [name, setName] = useState(remembered.get('name')), [phone, setPhone] = useState(remembered.get('phone')), [note, setNote] = useState(''), [picture, setPicture] = useState(''), toast = useToast(), [tried, setTried] = useState(false)
   const [done, setDone] = useState<CustomerBooking | null>(null)
 
   const cut = c.styles.find(x => x.id === styleId), service = (id: string) => c.services.find(s => s.id === id)
@@ -60,8 +61,10 @@ function Steps() {
     if (!name.trim() || phone.replace(/\D/g, '').length < 9) return
     void run(async () => {
       try {
-        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds: mine.map(x => x.id), styleId: cut ? styleId : '', fade: cut && canFade(cut.art) ? fade : '', guests: party.map(g => ({ name: g.name, serviceIds: [g.serviceId] })), barberId, ...when, lang: i.lang, note })
+        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds: mine.map(x => x.id), styleId: cut ? styleId : '', fade: cut && canFade(cut.art) ? fade : '', guests: party.map(g => ({ name: g.name, serviceIds: [g.serviceId] })), barberId, ...when, lang: i.lang, note, via: viaHere() })
         tickets.add({ code: r.booking.code, phone }); remembered.set('name', name); remembered.set('phone', phone); setDone(r); void refresh()
+        // The chair is theirs by now, so a picture that did not go is only that.
+        if (picture) await api<CustomerBooking>('POST', 'my/picture', { code: r.booking.code, phone, data: picture }).then(setDone).catch(() => toast(t('picFailed'), true))
       } catch (e) { if ((e as Error).message === 'taken') { setWhen(w => ({ ...w, start: null })); move(2) } throw e }
     })
   }
@@ -98,6 +101,7 @@ function Steps() {
               <Field label={t('name')} value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={60} dir="auto" error={tried && !name.trim() ? t('e_name') : ''} />
               <Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" hint={t('phoneHint')} error={tried && phone.replace(/\D/g, '').length < 9 ? t('e_phone') : ''} />
               <Area label={t('note')} hint={t('noteHint')} value={note} onChange={setNote} rows={2} max={160} auto />
+              <PicturePick value={picture} onPick={setPicture} />
               {c.settings.depositAsk > 0 && mine.length > 0 && <p className="ahead">{t('dueNotice', { n: money(Math.min(c.settings.depositAsk, mine.reduce((n, x) => n + x.price, 0))) })}</p>}
             </form>}
           </motion.div>

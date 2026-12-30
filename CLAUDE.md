@@ -17,6 +17,9 @@ Many barber shops in one app: a finder, booking, walk-in queue, wedding requests
 - **Working time:** ask `dayFor()` in `shared/slots.ts`, never `hours` alone. Every change that can take time away goes through `useAsk()`, so people already booked are never lost.
 - **Setup guide:** `server/guide.ts` reads what is missing from the shop's own data, so never keep a separate "done" for something the data can answer. `checked` holds only what the owner confirmed as it was.
 - **Private things:** a barber sees only their own clients and never what a client spent. Anything customers receive goes through the public view functions in `server/api.ts`.
+- **Pictures of people:** the cut a customer wants and the cuts a barber saves are under `pic/` in the store and reach only that customer, that chair and the owner. Never put one under `img/`, which is public. Change them through `swapPicture()` in `server/api.ts`, which also deletes what it replaces.
+- **Google reviews:** the same request to every client after a visit. Never let it depend on the stars given here, and never tie a reward to it: Google forbids both.
+- **Links that count:** `?from=google`, `instagram` or `poster` (`shared/via.ts`). Only the owner sees the counts.
 - **Notifications:** `server/push.ts` sends them, `src/bell.tsx` offers them, `public/sw.js` shows them. A phone is tied to a booking, a place in line, a waitlist entry or a wedding request it knows the code of, never to a phone number: anyone can type a number. What reached a phone is not sent as a text too. `push-keys` in the store must stay as it is, or every phone has to be turned on again.
 - **Sample data** (`src/demo/`) and its PIN must never reach the production build.
 - **Dragging:** the rules are in `src/lib/drag.ts`. Everything that can be dragged also works with taps and a keyboard. A payment button is `SlidePay`, never a plain button.

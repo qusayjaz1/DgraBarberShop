@@ -1,5 +1,6 @@
 import type { Barber, Booking, Expense, GiftCard, PayMethod, Report, Sale } from './types.ts'
 import { addDays, daysBetween, weekday } from './time.ts'
+import { vias } from './via.ts'
 
 export interface Counter { sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[] }
 
@@ -44,6 +45,7 @@ export function buildReport(all: Booking[], barbers: Pick<Barber, 'id' | 'commis
     byBarber,
     byService: [...services.values()].map(s => ({ ...s, revenue: Math.round(s.revenue) })).sort((a, b) => b.revenue - a.revenue),
     heat, previousRevenue: sum(all.filter(b => b.date >= before && b.date < from && b.status === 'done' && b.payment), 'amount'),
+    byVia: Object.fromEntries([...vias, 'other' as const].map(v => [v, owner ? inRange.filter(b => b.source === 'online' && b.status !== 'cancelled' && (b.via ?? 'other') === v).length : 0])) as Report['byVia'],
     byMethod, products, productCost, deposits, giftSold: total(cards), giftUsed: done.reduce((n, b) => n + (b.payment!.gift?.amount ?? 0), 0), expenses,
     kept: owner ? Math.round(revenue + deposits + products - productCost - byBarber.reduce((n, b) => n + b.commission, 0) - expenses) : 0,
   }

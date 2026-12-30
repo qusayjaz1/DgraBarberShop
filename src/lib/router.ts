@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import type { Per, PlanId } from '../../shared/types.ts'
+import type { Per, PlanId, Via } from '../../shared/types.ts'
+import { isVia } from '../../shared/via.ts'
 
 /** Pages that belong to no shop: the list of shops, weddings everywhere, bookings on this phone, signing up, and the admin. */
 export type OpenPage = 'shops' | 'grooms' | 'visits' | 'plans' | 'join' | 'admin'
@@ -50,6 +51,17 @@ export function carried(name: string) {
   if (v) history.replaceState(null, '', location.pathname)
   return v && /^[A-Z0-9]{4,10}$/.test(v) ? v : ''
 }
+/** The link somebody came through, such as the one on Google. It is taken off the address and remembered until the tab closes. */
+export function noteVia() {
+  const q = new URLSearchParams(__DEMO__ ? '' : location.search), v = q.get('from')
+  if (v === null) return
+  q.delete('from'); const rest = q.toString()
+  history.replaceState(null, '', location.pathname + (rest ? '?' + rest : ''))
+  if (isVia(v)) keepVia(v)
+}
+const viaKey = () => 'via:' + shopKey()
+export const keepVia = (v: Via) => { try { sessionStorage.setItem(viaKey(), v) } catch { /* private mode */ } }
+export const viaHere = () => { try { return sessionStorage.getItem(viaKey()) ?? undefined } catch { return undefined } }
 const useHere = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f) }, path)
 export const useRoute = () => { const p = useHere(); return useMemo(() => readRoute(p), [p]) }
 export const usePage = () => useRoute().page

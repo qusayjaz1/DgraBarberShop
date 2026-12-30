@@ -8,7 +8,8 @@ import { useI18n, type Word } from '../lib/i18n.tsx'
 import { go } from '../lib/router.ts'
 import { Button, Confirm, Face, Field, Link, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
 import { useAsk, Week } from './hours.tsx'
-import { bookingUrl, Qr } from './qr.tsx'
+import { Links } from './links.tsx'
+import { bookingUrl, Qr, urlFrom } from './qr.tsx'
 import { BarberSheet, ServiceSheet } from './shop.tsx'
 import { useStaff } from './state.tsx'
 
@@ -98,8 +99,9 @@ function ShareStep({ next, later }: StepProps) {
   const done = () => run(async () => { await act('PUT', 'owner/guide', { step: 'share' }); next() })
   return <>{left.length > 0 && <p className="notice">{t('guideFirst', { list: left.map(x => t(names[x])).join(t('comma')) })}</p>}
     <p>{t('guideShareText')}</p>
-    <div className="guide-share"><Qr url={url} /><div className="stack"><Field label={t('link')} value={url} readOnly dir="ltr" onFocus={e => e.target.select()} />
+    <div className="guide-share"><Qr url={urlFrom(s.settings.bookingUrl, 'poster')} /><div className="stack"><Field label={t('link')} value={url} readOnly dir="ltr" onFocus={e => e.target.select()} />
       <div className="row"><Button kind="line" onClick={() => run(async () => { await navigator.clipboard.writeText(url); toast(t('copied')) })}><Copy size={18} />{t('copy')}</Button><Button kind="line" onClick={() => go('staff-shop', { code: 'tabShare' })}><Printer size={18} />{t('guidePoster')}</Button></div>
       <p className="muted">{t('guideTry')} <Link to="home">{t('guideOpen')}</Link></p></div></div>
+    <section className="stack"><h3>{t('linksTitle')}</h3><Links /></section>
     <div className="row sticky">{later}<Button busy={run.busy} onClick={() => void done()}>{t('guideFinish')}</Button></div></>
 }

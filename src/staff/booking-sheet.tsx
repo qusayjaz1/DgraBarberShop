@@ -8,6 +8,7 @@ import { Status } from '../customer/my.tsx'
 import { tileOf } from '../heads.ts'
 import { Area, Button, Confirm, CutPic, Field, Select, Sheet, SlidePay, Toggle } from '../ui.tsx'
 import { basketItems, basketTotal, PayWith, Qty, type Basket } from './counter.tsx'
+import { ClientPictures } from './pictures.tsx'
 import { useAct, useStaff, whatsappLink } from './state.tsx'
 
 export function BookingSheet() {
@@ -43,6 +44,7 @@ function Body({ b, onClose }: { b: Booking; onClose: () => void }) {
       {!!b.due && !b.deposit && b.status === 'booked' && view !== 'deposit' && <div className="notice row between"><span>{t(b.saidPaid ? 'dueCheck' : 'dueOpenStaff', { n: money(b.due) })}</span><span className="row"><Button small onClick={() => { setMethod('transfer'); setView('deposit') }}>{t('dueArrived')}</Button><Button small kind="line" busy={act.busy} onClick={() => go({ action: 'waive' }, t('saved'), true)}>{t('dueWaive')}</Button></span></div>}
       {b.payment && <p className="num">{t('paid', { n: money(b.payment.amount) })}{b.payment.tip > 0 && <>{t('comma')}{t('tip')} {money(b.payment.tip)}</>}{t('comma')}{t(b.payment.method)}{b.payment.gift && <>{t('comma')}{t('giftCard')} <bdi dir="ltr">{b.payment.gift.code}</bdi> ({money(b.payment.gift.amount)})</>}</p>}
 
+      <ClientPictures customerId={b.customerId} b={b} />
       {b.status === 'booked' && view === '' && <div className="row"><Button busy={act.busy} onClick={() => go({ action: 'start' })}>{t('start')}</Button><Button kind="line" onClick={() => setView('pay')}>{t('finish')}</Button><Button kind="line" onClick={() => setView('move')}>{t('move')}</Button>{!b.deposit && !b.due && (wedding || b.price >= 200) && <Button kind="line" onClick={() => setView('deposit')}>{t('takeDeposit')}</Button>}<Button kind="line" busy={act.busy} onClick={() => go({ action: 'noshow' })}>{t('noShow')}</Button><Button kind="quiet" className="bad" busy={act.busy} onClick={() => more ? setEnding(true) : go({ action: 'cancel' }, t('cancelled'))}>{t('cancelBooking')}</Button></div>}
       {view === 'deposit' && b.status === 'booked' && !b.deposit && <form className="panel stack" onSubmit={e => e.preventDefault()}><h3>{t('takeDeposit')}</h3><Field label={t('amount')} type="number" inputMode="numeric" min={1} max={b.price} required dir="ltr" value={ahead} onChange={e => setAhead(e.target.value)} /><PayWith value={method} onChange={setMethod} /><SlidePay amount={money(Number(ahead) || 0)} busy={act.busy} disabled={!Number(ahead)} onPay={() => go({ action: 'deposit', amount: Number(ahead), method }, t('saved'), true).then(ok => { if (ok) setView(''); return ok })} /><div><Button kind="line" onClick={() => setView('')}>{t('back')}</Button></div></form>}
       {view === 'move' && <form className="panel stack" onSubmit={e => { e.preventDefault(); void go({ action: 'move', date, start: minutes(time), barberId }, t('moved')) }}>

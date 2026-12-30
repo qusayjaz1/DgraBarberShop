@@ -7,6 +7,7 @@ import { useI18n } from '../lib/i18n.tsx'
 import { StampRow } from '../customer/home.tsx'
 import { Area, Button, Confirm, Face, Segments, Sheet } from '../ui.tsx'
 import { History } from './booking-sheet.tsx'
+import { ClientPictures } from './pictures.tsx'
 import { bookingUrl } from './qr.tsx'
 import { useAct, useStaff, whatsappLink } from './state.tsx'
 
@@ -37,6 +38,7 @@ function ClientSheet({ c, onClose }: { c: Customer; onClose: () => void }) {
       <dl className="tally small"><div><dt>{t('visits')}</dt><dd className="num">{c.visits}</dd></div>{owner && <div><dt>{t('spent')}</dt><dd className="num">{i.money(c.spent, s.settings.currency)}</dd></div>}<div><dt>{t('noShows')}</dt><dd className="num">{c.noShows}</dd></div></dl>
       {every > 0 && <div className="stack"><StampRow every={every} stamps={c.stamps} /><small className="muted">{t('stampsN', { n: c.stamps, m: every })}</small></div>}
       <form className="stack" onSubmit={e => { e.preventDefault(); void act('PUT', 'staff/customers/' + c.id, { note }, t('saved')) }}><Area label={t('clientNote')} hint={t('clientNoteHint')} value={note} onChange={setNote} auto /><Button type="submit" small busy={act.busy} disabled={note === c.note}>{t('save')}</Button></form>
+      <ClientPictures customerId={c.id} />
       {past.length > 0 && <div><h3>{t('visits')}</h3><History list={past.slice(0, 12)} /></div>}
       {owner && <div className="row"><Button small kind="line" onClick={() => act('PUT', 'staff/customers/' + c.id, { blocked: !c.blocked }, t('saved'))}>{t(c.blocked ? 'unblockClient' : 'blockClient')}</Button><Button small kind="quiet" className="bad" onClick={() => setSure(true)}>{t('forget')}</Button></div>}
       {sure && <Confirm title={t('forgetSure')} text={t('forgetText')} yes={t('forget')} no={t('keep')} onClose={() => setSure(false)} onYes={async () => { await raw('DELETE', 'owner/customers/' + c.id); onClose() }} />}

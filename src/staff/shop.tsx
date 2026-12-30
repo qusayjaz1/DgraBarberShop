@@ -15,7 +15,8 @@ import { whereAmI } from '../platform/shops.tsx'
 import { Stars } from '../customer/home.tsx'
 import { In3, PhotoPick, readPhoto, textsOf, type Texts } from './bits.tsx'
 import { Hours } from './hours.tsx'
-import { bookingUrl, Qr } from './qr.tsx'
+import { Links, Sources } from './links.tsx'
+import { bookingUrl, Qr, urlFrom } from './qr.tsx'
 import { PerPick, PlanChoices, usePlanPrice } from '../platform/plan-bits.tsx'
 import { useAct, useStaff } from './state.tsx'
 
@@ -132,8 +133,8 @@ function Photos() {
   return <div className="stack"><div><PhotoPick label={t('uploadPhoto')} busy={run.busy} onFile={f => void run(async () => raw('POST', 'owner/photos', { image: await readPhoto(f, 1200) }))} /></div>{s.photos.length ? <ul className="photos edit">{s.photos.map(p => <li key={p.id}><img src={p.image} alt={t('photo')} loading="lazy" /><button type="button" className="icon-btn" aria-label={t('remove')} onClick={() => setGone(p.id)}><Trash2 size={18} /></button></li>)}</ul> : <p className="empty">{t('noPhotos')}</p>}{gone && <Confirm title={t('photo')} text={t('removeSure')} yes={t('remove')} no={t('keep')} onClose={() => setGone('')} onYes={() => raw('DELETE', 'owner/photos/' + gone)} />}</div>
 }
 
-type TextKey = 'phone' | 'whatsapp' | 'instagram' | 'mapsUrl' | 'currency' | 'timezone' | 'countryCode' | 'bookingUrl' | 'depositLink'
-type NumKey = 'slotMinutes' | 'leadMinutes' | 'daysAhead' | 'cancelHours' | 'maxActivePerPhone' | 'loyaltyEvery' | 'remindHours' | 'againWeeks' | 'depositAsk'
+type TextKey = 'phone' | 'whatsapp' | 'instagram' | 'mapsUrl' | 'currency' | 'timezone' | 'countryCode' | 'bookingUrl' | 'depositLink' | 'googleReview'
+type NumKey = 'slotMinutes' | 'leadMinutes' | 'daysAhead' | 'cancelHours' | 'maxActivePerPhone' | 'loyaltyEvery' | 'remindHours' | 'againWeeks' | 'backWeeks' | 'depositAsk'
 const kinds: TemplateKey[] = ['confirm', 'reminder', 'moved', 'cancelled', 'waitlist', 'queue', 'offer', 'broadcast']
 function SettingsForm() {
   const { t } = useI18n(), { s } = useStaff(), act = useAct(), [f, setF] = useState<Settings>(s.settings), [lang, setLang] = useState<Lang>('en'), { hours: _, dates: _d, ...body } = f, place = useRun()
@@ -143,7 +144,8 @@ function SettingsForm() {
   return <><form className="stack settings" onSubmit={e => { e.preventDefault(); void act('PUT', 'owner/settings', body, t('saved')) }}>
     <section className="stack"><h2>{t('shopDetails')}</h2>{in3('shopName', 'shopName')}{in3('area', 'areaLabel')}{in3('address', 'address')}{in3('about', 'aboutLine')}<p className="muted">{t('emptyShowsEnglish')}</p><div className="grid2">{text('phone', 'phone')}{text('whatsapp', 'whatsappNo')}{text('mapsUrl', 'mapsUrl')}{text('instagram', 'instagram')}{text('bookingUrl', 'link')}{text('currency', 'currency')}{text('countryCode', 'countryCode')}{text('timezone', 'timezone')}</div>
       <div className="row"><Button kind="line" busy={place.busy} onClick={() => place(async () => { const p = await whereAmI(); setF(v => ({ ...v, lat: Math.round(p.lat * 1e4) / 1e4, lng: Math.round(p.lng * 1e4) / 1e4 })) })}><LocateFixed size={18} />{t('setSpot')}</Button><span className="muted" role="status">{f.lat !== null ? <>{t('spotSet')} <bdi dir="ltr" className="num">{f.lat}, {f.lng}</bdi></> : t('spotHint')}</span>{f.lat !== null && <Button kind="quiet" onClick={() => setF({ ...f, lat: null, lng: null })}>{t('remove')}</Button>}</div></section>
-    <section className="stack"><h2>{t('rules')}</h2><div className="grid2">{num('slotMinutes', 'slotMinutes')}{num('leadMinutes', 'leadMinutes')}{num('daysAhead', 'daysAhead')}{num('cancelHours', 'cancelHours')}{num('maxActivePerPhone', 'maxActive')}{num('loyaltyEvery', 'loyaltyEvery')}{num('remindHours', 'remindHours')}{num('againWeeks', 'againWeeks')}</div><Toggle label={t('queueOnLabel')} on={f.queueOn} onChange={queueOn => setF({ ...f, queueOn })} /><Toggle label={t('autoConfirm')} on={f.autoConfirm} onChange={autoConfirm => setF({ ...f, autoConfirm })} /></section>
+    <section className="stack"><h2>{t('rules')}</h2><div className="grid2">{num('slotMinutes', 'slotMinutes')}{num('leadMinutes', 'leadMinutes')}{num('daysAhead', 'daysAhead')}{num('cancelHours', 'cancelHours')}{num('maxActivePerPhone', 'maxActive')}{num('loyaltyEvery', 'loyaltyEvery')}{num('remindHours', 'remindHours')}</div><Toggle label={t('queueOnLabel')} on={f.queueOn} onChange={queueOn => setF({ ...f, queueOn })} /><Toggle label={t('autoConfirm')} on={f.autoConfirm} onChange={autoConfirm => setF({ ...f, autoConfirm })} /></section>
+    <section className="stack"><h2>{t('afterVisit')}</h2><p className="muted">{t('afterVisitHint')}</p><div className="grid2">{num('againWeeks', 'againWeeks')}{num('backWeeks', 'backWeeks')}</div>{text('googleReview', 'googleReviewLabel')}<p className="muted">{t('googleReviewHint')}</p></section>
     <section className="stack"><h2>{t('depositOnline')}</h2><p className="muted">{t('depositOnlineHint')}</p><div className="grid2">{num('depositAsk', 'depositAskLabel')}{text('depositLink', 'depositLinkLabel')}</div>{in3('depositHow', 'depositHowLabel')}</section>
     <section className="stack"><div className="row between"><h2>{t('automatic')}</h2><Segments label={t('automatic')} value={lang} onChange={setLang} options={langs.map(l => ({ value: l.id, label: l.label }))} /></div><p className="muted">{t('fields')}</p>{kinds.map(k => <Area key={lang + k} label={t(`k_${k}`)} rows={2} auto value={f[box][k]} onChange={v => setF({ ...f, [box]: { ...f[box], [k]: v } })} />)}</section>
     <div className="row end sticky"><Button type="submit" busy={act.busy}>{t('save')}</Button></div></form><PinForm /></>
@@ -155,7 +157,8 @@ function PinForm() {
 
 function Share() {
   const i = useI18n(), { t } = i, { s } = useStaff(), run = useRun(), toast = useToast(), url = bookingUrl(s.settings.bookingUrl)
-  return <div className="share"><div className="mirror"><Mark size={84} /><Wordmark name={i.text(s.settings, 'shopName')} size={44} /><p>{t('heroTitle')}</p><Qr url={url} /><small dir="ltr">{url.replace(/^https?:\/\//, '')}</small></div>
+  return <div className="share"><div className="mirror"><Mark size={84} /><Wordmark name={i.text(s.settings, 'shopName')} size={44} /><p>{t('heroTitle')}</p><Qr url={urlFrom(s.settings.bookingUrl, 'poster')} /><small dir="ltr">{url.replace(/^https?:\/\//, '')}</small></div>
     <div className="stack"><h2>{t('shareTitle')}</h2><p>{t('shareText')}</p><Field label={t('link')} value={url} readOnly dir="ltr" onFocus={e => e.target.select()} /><div className="row"><Button onClick={() => run(async () => { await navigator.clipboard.writeText(url); toast(t('copied')) })}><Copy size={18} />{t('copy')}</Button>{!__DEMO__ && <Button kind="line" onClick={() => window.print()}><Printer size={18} />{t('print')}</Button>}</div>
+      <h2 className="later">{t('linksTitle')}</h2><Links /><Sources />
       <h2 className="later">{t('screen')}</h2><p>{t('screenHint')}</p><div><Button kind="line" onClick={() => go('staff-screen')}><Tv size={18} />{t('openScreen')}</Button></div></div></div>
 }
