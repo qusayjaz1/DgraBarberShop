@@ -1,6 +1,7 @@
 import { MessageCircle, Phone, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { Booking, Customer } from '../../shared/types.ts'
+import { asksDeposit, missed } from '../../shared/late.ts'
 import { addDays } from '../../shared/time.ts'
 import { api } from '../lib/api.ts'
 import { useI18n } from '../lib/i18n.tsx'
@@ -36,6 +37,7 @@ function ClientSheet({ c, onClose }: { c: Customer; onClose: () => void }) {
     <Sheet title={c.name} onClose={onClose}>
       <div className="row"><a className="btn btn-line btn-small" href={'tel:' + c.phone.replace(/[^\d+]/g, '')}><Phone size={16} /><bdi dir="ltr">{c.phone}</bdi></a><a className="btn btn-line btn-small" href={whatsappLink(c.id)} target="_blank" rel="noreferrer"><MessageCircle size={16} />{t('whatsapp')}</a></div>
       <dl className="tally small"><div><dt>{t('visits')}</dt><dd className="num">{c.visits}</dd></div>{owner && <div><dt>{t('spent')}</dt><dd className="num">{i.money(c.spent, s.settings.currency)}</dd></div>}<div><dt>{t('noShows')}</dt><dd className="num">{c.noShows}</dd></div></dl>
+      {owner && missed(c) > 0 && s.settings.depositAsk > 0 && !!s.settings.depositMissed && <div className="notice row between"><span>{asksDeposit(s.settings, c) ? t('missedNow') : <>{t('noShows')}: {missed(c)}</>}</span><Button small kind="line" busy={act.busy} onClick={() => act('PUT', 'staff/customers/' + c.id, { forgive: true }, t('saved'))}>{t('missedClear')}</Button></div>}
       {every > 0 && <div className="stack"><StampRow every={every} stamps={c.stamps} /><small className="muted">{t('stampsN', { n: c.stamps, m: every })}</small></div>}
       <form className="stack" onSubmit={e => { e.preventDefault(); void act('PUT', 'staff/customers/' + c.id, { note }, t('saved')) }}><Area label={t('clientNote')} hint={t('clientNoteHint')} value={note} onChange={setNote} auto /><Button type="submit" small busy={act.busy} disabled={note === c.note}>{t('save')}</Button></form>
       <ClientPictures customerId={c.id} />

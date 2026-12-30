@@ -1,0 +1,31 @@
+import { Download } from 'lucide-react'
+import type { CopyMonth, ShopCopy } from '../../shared/types.ts'
+import { hhmm } from '../../shared/time.ts'
+import { api } from '../lib/api.ts'
+import { useI18n } from '../lib/i18n.tsx'
+import { workbook } from '../lib/sheet.ts'
+import { Button, useRun, useToast } from '../ui.tsx'
+import { useStaff } from './state.tsx'
+
+/** Everything the shop wrote down, as one spreadsheet put together on this device. */
+export function CopyData() {
+  const i = useI18n(), { t } = i, { s } = useStaff(), run = useRun(), toast = useToast()
+  const make = async () => {
+    const c = await api<ShopCopy>('GET', 'owner/copy'), old: CopyMonth[] = []
+    for (const m of c.months) old.push(await api<CopyMonth>('GET', 'owner/copy/' + m))
+    // A month can be put away while the file is made, and then it is in both answers.
+    const all = <T extends { id: string; date: string }>(l: T[]) => [...new Map(l.map(x => [x.id, x])).values()].sort((a, b) => a.date.localeCompare(b.date))
+    const who = (id: string) => i.of(s.barbers.find(b => b.id === id)), rtl = i.rtl
+    const bytes = workbook([
+      { name: t('clients'), rtl, head: [t('name'), t('phone'), t('visits'), t('noShows'), t('spent'), t('cStamps'), t('cFirst'), t('cLast'), t('cNote'), t('cBlocked')], rows: c.customers.map(x => [x.name, x.phone, x.visits, x.noShows, x.spent, x.stamps, x.firstAt.slice(0, 10), x.lastAt.slice(0, 10), x.note, x.blocked ? t('cYes') : '']) },
+      { name: t('cBookings'), rtl, head: [t('date'), t('time'), t('cUntil'), t('name'), t('phone'), t('cService'), t('barber'), t('price'), t('cPaid'), t('tip'), t('cMethod'), t('deposit'), t('cStatus'), t('cNote')], rows: all([...old.flatMap(x => x.bookings), ...c.bookings]).map(b => [b.date, hhmm(b.start), hhmm(b.end), b.name, b.phone, i.names(b.items), who(b.barberId), b.price, b.payment?.amount ?? '', b.payment?.tip || '', b.payment ? t(b.payment.method) : '', b.deposit?.amount ?? '', t(`st_${b.status}`), b.note]) },
+      { name: t('cSales'), rtl, head: [t('date'), t('cWhat'), t('amount'), t('cMethod'), t('barber')], rows: all([...old.flatMap(x => x.sales), ...c.sales]).map(x => [x.date, x.items.map(p => `${i.of(p)} × ${p.qty}`).join(', '), x.amount, t(x.method), who(x.barberId)]) },
+      { name: t('giftCards'), rtl, head: [t('date'), t('code'), t('name'), t('cWhat'), t('amount'), t('cLeft'), t('cMethod')], rows: c.giftCards.map(g => [g.date, g.code, g.name, g.pass ? i.of(g.pass) : t('giftCard'), g.amount, g.balance, t(g.method)]) },
+      { name: t('expenses'), rtl, head: [t('date'), t('cWhat'), t('amount')], rows: c.expenses.map(e => [e.date, e.label, e.amount]) },
+    ])
+    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+    a.href = url; a.download = `${s.settings.shopName.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'shop'} ${s.today}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    toast(t('copyDone'))
+  }
+  return <section className="stack settings" aria-label={t('copyTitle')}><h2>{t('copyTitle')}</h2><p>{t('copyText')}</p><p className="muted">{t('copyPrivate')}</p><div><Button kind="line" busy={run.busy} onClick={() => void run(make)}><Download size={18} />{t('copyMake')}</Button></div></section>
+}

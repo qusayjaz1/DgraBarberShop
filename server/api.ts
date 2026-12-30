@@ -2,7 +2,7 @@ import type {
   AffectedBooking, Barber, Block, DateHours, Wedding, WeddingView, Offer, Package, Booking, BookedItem, Customer, CustomerBooking, Cut, Database, DayHours, Expense, GiftCard, Lang, Loyalty, Message, Pictures, PayMethod, Product, PublicConfig,
   QueueEntry, QueuePlace, Sale, Service, Session, Settings, StaffState, Style, TemplateKey,
 } from '../shared/types.ts'
-import type { OwnerPlan } from '../shared/types.ts'
+import type { BehindClient, CopyBooking, CopyMonth, OwnerPlan, ShopCopy } from '../shared/types.ts'
 import { arts, onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
 import { addDays, daysBetween, isDate, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
@@ -14,6 +14,7 @@ import { check, defaultSettings, HttpError, loadDatabase, newBarber, newId, rand
 import { canCheck, guideFor } from './guide.ts'
 import { asDone, visitWorth } from '../shared/prices.ts'
 import { isVia } from '../shared/via.ts'
+import { asksDeposit, BEHIND, behindOn, LATE, maySayLate, SOON } from '../shared/late.ts'
 import { atQuiet, movedTo, quietOff, readQuiet, sum } from '../shared/quiet.ts'
 import { deliver, fill, fromTemplate, reachable, type Outgoing, type Sms } from './notify.ts'
 import { compose, customerTexts, deviceId, readSub, shopTitle, staffTexts, type NoteFacts, type Push, type PushNote, type PushSub, type Ring } from './push.ts'
@@ -100,7 +101,7 @@ function applySettings(s: Settings, v: Record<string, unknown>) {
   if ('countryCode' in v) s.countryCode = str(v.countryCode, 5).replace(/\D/g, '') || s.countryCode
   if ('timezone' in v) { try { shopNow(new Date(), str(v.timezone, 60)); s.timezone = str(v.timezone, 60) } catch { check(false, 400, 'timezone') } }
   if ('hours' in v) s.hours = cleanHours(v.hours) ?? s.hours
-  const numbers: [keyof Settings, number, number][] = [['slotMinutes', 5, 60], ['leadMinutes', 0, 1440], ['daysAhead', 1, 90], ['cancelHours', 0, 72], ['maxActivePerPhone', 1, 20], ['loyaltyEvery', 0, 50], ['remindHours', 1, 48], ['againWeeks', 0, 12], ['backWeeks', 0, 4], ['depositAsk', 0, 100000], ['friendOff', 0, 10000]]
+  const numbers: [keyof Settings, number, number][] = [['slotMinutes', 5, 60], ['leadMinutes', 0, 1440], ['daysAhead', 1, 90], ['cancelHours', 0, 72], ['maxActivePerPhone', 1, 20], ['loyaltyEvery', 0, 50], ['remindHours', 1, 48], ['againWeeks', 0, 12], ['backWeeks', 0, 4], ['depositAsk', 0, 100000], ['depositMissed', 0, 5], ['friendOff', 0, 10000]]
   for (const [k, min, max] of numbers) if (k in v) (s as any)[k] = int(v[k], min, max, (s[k] ?? 0) as number)
   if ('quiet' in v) { const quiet = readQuiet(v.quiet); check(quiet, 400, 'quiet'); s.quiet = quiet }
   // Asking for money without saying how to pay it would only lose the booking.
@@ -153,7 +154,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
 
   const pageOf: Partial<Record<Message['kind'], string>> = { waitlist: '/book', cancelled: '/book', offer: '/weddings', queue: '/queue', next: '/queue' }
   /** These go to a phone that asked, or nowhere. */
-  const pushKinds: Message['kind'][] = ['tomorrow', 'next', 'again', 'back', 'google', 'earlier', 'deposit', 'friend']
+  const pushKinds: Message['kind'][] = ['tomorrow', 'next', 'again', 'back', 'google', 'earlier', 'deposit', 'friend', 'behind', 'ontime']
   interface Device { sub: PushSub; lang: Lang }
   /** True when at least one of these phones took it. A phone that never will again is forgotten. */
   async function toPhones(devices: string[], note: (lang: Lang) => Omit<PushNote, 'lang'>, origin: string, ttl: number) {
@@ -191,7 +192,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     e.nextTold = true
     if (e.push?.length) raw(pushOnly(db, 'next', { ...e, customerId: normalizePhone(e.phone, db.settings.countryCode) }, 1200))
   }
-  const pushOnly = (db: Database, kind: 'next' | 'tomorrow' | 'again' | 'back' | 'google' | 'earlier' | 'deposit' | 'friend', f: NoteFacts & { name: string; customerId: string; lang: Lang; push?: string[] }, ttl: number): Outgoing => ({ customerId: f.customerId, name: f.name, kind, devices: f.push, ttl, note: lang => compose(db, customerTexts[kind][lang], f, lang), text: compose(db, customerTexts[kind][f.lang], f, f.lang) })
+  const pushOnly = (db: Database, kind: 'next' | 'tomorrow' | 'again' | 'back' | 'google' | 'earlier' | 'deposit' | 'friend' | 'behind' | 'ontime', f: NoteFacts & { name: string; customerId: string; lang: Lang; push?: string[] }, ttl: number): Outgoing => ({ customerId: f.customerId, name: f.name, kind, devices: f.push, ttl, note: lang => compose(db, customerTexts[kind][lang], f, lang), text: compose(db, customerTexts[kind][f.lang], f, f.lang) })
 
   const record = (out: Outgoing[], log: Message[]) => transact(store, db => {
     db.messages = [...[...log].reverse(), ...db.messages].slice(0, 300)
@@ -277,6 +278,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     const together = b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId).sort(inOrder) : []
     return { picture: !!b.picture, cuts: db.customers.find(c => c.id === b.customerId)?.cuts?.length ?? 0, party: together.map(({ code, name, date, start, end, items, price, status }) => ({ code, name, date, start, end, items, price, status })), partyMinutes: together.reduce((n, x) => n + (x.status === 'booked' ? x.end - x.start : 0), 0), booking: { code, name, phone, items, barberId, date, start, end, price, status, note, reviewed, cut }, loyalty: loyalty(db, b.customerId), friend: friendOf(db, b.customerId), canChange: canChange(db, b),
       deposit: b.status !== 'booked' ? null : b.deposit ? { amount: b.deposit.amount, state: 'paid' } : b.due ? { amount: b.due, state: b.saidPaid ? 'said' : 'due' } : null,
+      late: maySayLate(b, at(db)) ? b.late ?? 0 : null, behind: b.status === 'booked' && b.date === at(db).date ? behindOn(db.barbers.find(x => x.id === b.barberId), b.date) : 0,
       sooner: mayBeSooner(b) ? !!b.sooner : null, earlier: b.earlier && b.sooner && canChange(db, b) && before(b.earlier, b) && chairsFor(db, b, b.earlier.date).some(s => s.start === b.earlier!.start) ? b.earlier : null }
   }
   function friendOf(db: Database, customerId: string): CustomerBooking['friend'] {
@@ -341,7 +343,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       const shown = db.reviews.filter(r => r.status === 'shown')
       return json({
         settings, services: db.services.filter(s => s.active),
-        barbers: db.barbers.filter(b => b.active).map(({ pinHash: _p, pinVersion: _v, commission: _c, ownsHours: _o, ...b }) => ({ ...b, dates: b.dates.filter(d => d.date >= now.date) })),
+        barbers: db.barbers.filter(b => b.active).map(({ pinHash: _p, pinVersion: _v, commission: _c, ownsHours: _o, behind: _b, ...b }) => ({ ...b, dates: b.dates.filter(d => d.date >= now.date) })),
         styles: onWall(db.styles, db.services),
         products: db.products.filter(p => p.active).map(({ id, name, nameAr, nameHe, price, photo, stock }) => ({ id, name, nameAr, nameHe, price, photo, inStock: stock > 0 })),
         reviews: shown.slice(-12).reverse().map(({ id, name, barberId, rating, text, createdAt }) => ({ id, name, barberId, rating, text, createdAt })),
@@ -429,8 +431,8 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
         const friend = host && host !== known && !host.blocked && !known.visits && !db.bookings.some(b => b.customerId === p.customerId && b.status !== 'cancelled') ? { code, amount: worth } : undefined
         let start = slot.start
         const [b] = party.map((x, i) => { const made = newBooking(db, { ...p, name: x.name }, { items: x.items, cut: x.cut, ...slot, start, group, source: 'online', ...(isVia(body.via) && { via: body.via }), ...(!i && friend && { friend }), note: i ? '' : str(body.note, 200), lang: langOf(body.lang) }); start = made.end; return made })
-        // One deposit for the visit, however many come along.
-        if (db.settings.depositAsk && b.price) b.due = Math.min(db.settings.depositAsk, b.price)
+        // One deposit for the visit, however many come along. Whether it is asked for after missed visits only is said beforehand, whom that meets is not.
+        if (asksDeposit(db.settings, known) && b.price) b.due = Math.min(db.settings.depositAsk, b.price)
         db.waitlist = db.waitlist.filter(w => !(w.date === b.date && normalizePhone(w.phone, db.settings.countryCode) === p.customerId))
         if (db.settings.autoConfirm) say('confirm', b)
         ring('new', { ...b, name: party.length > 1 ? `${b.name} +${party.length - 1}` : b.name, items: party.flatMap(x => x.items) }, [b.barberId])
@@ -468,7 +470,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       await limit(req, 'find', 80, 900e3)
       return json(await swapPicture('', db => { const b = findMine(db, body); return { gone: dropCut(db, b.customerId, body.id), out: customerView(db, b) } }))
     }
-    if (route === 'POST my/cancel' || route === 'POST my/move' || route === 'POST my/review' || route === 'POST my/sooner' || route === 'POST my/paid') {
+    if (route === 'POST my/cancel' || route === 'POST my/move' || route === 'POST my/review' || route === 'POST my/sooner' || route === 'POST my/paid' || route === 'POST my/late') {
       await limit(req, 'find', 80, 900e3)
       return json(await commit(site(url), (db, say, raw, ring) => {
         const b = findMine(db, body)
@@ -481,6 +483,15 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
         check(b.status === 'booked', 409, 'notActive')
         if (path === 'my/sooner') { check(mayBeSooner(b), 409, 'notActive'); b.sooner = body.on === true; if (!b.sooner) delete b.earlier; return customerView(db, b) }
         if (path === 'my/paid') { check(b.due && !b.deposit, 409, 'notActive'); if (!b.saidPaid) ring('paid', b, [b.barberId]); b.saidPaid = true; return customerView(db, b) }
+        if (path === 'my/late') {
+          const minutes = body.minutes
+          check(maySayLate(b, at(db)), 409, 'notActive'); check(minutes === 0 || LATE.includes(minutes), 400, 'time')
+          if ((b.late ?? 0) !== minutes) {
+            for (const x of db.bookings) if (x === b || (b.group && x.group === b.group && x.customerId === b.customerId && x.date === b.date && x.status === 'booked')) { if (minutes) x.late = minutes; else delete x.late }
+            ring(minutes ? 'late' : 'coming', { ...b, n: minutes }, [b.barberId])
+          }
+          return customerView(db, b)
+        }
         const together = body.everyone && b.group ? db.bookings.filter(x => x.group === b.group && x.customerId === b.customerId && x.status === 'booked').sort(inOrder) : [b]
         check(together.every(x => customerView(db, x).canChange), 409, 'tooLate')
         const oldDates = [...new Set(together.map(x => x.date))], freed = together.map(freedBy)
@@ -493,7 +504,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
           check(now <= Math.max(old, typeof body.price === 'number' ? body.price : 0), 409, 'priceChanged')
           together.forEach((x, k) => { x.items = next[k]; x.price = sum(next[k]); if (x.due) x.due = Math.min(x.due, x.price) })
           let start = slot.start
-          for (const x of together) { const end = start + long(x); Object.assign(x, slot, { start, end, reminded: false, reminderTries: 0, eve: false, earlier: undefined }); start = end }
+          for (const x of together) { const end = start + long(x); Object.assign(x, slot, { start, end, reminded: false, reminderTries: 0, eve: false, earlier: undefined, late: undefined, told: undefined }); start = end }
           say('moved', together[0]); ring('moved', together[0], [...was, together[0].barberId])
         }
         for (const d of oldDates) { const that = freed.filter(f => f.date === d); chairOpened(db, { ...that[0], start: Math.min(...that.map(f => f.start)), end: Math.max(...that.map(f => f.end)) }, say, raw, together.map(x => x.id)) }
@@ -681,9 +692,29 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       if ('note' in body) c.note = str(body.note, 500)
       if (owner && 'name' in body) c.name = str(body.name, 60) || c.name
       if (owner && typeof body.blocked === 'boolean') c.blocked = body.blocked
+      if (owner && body.forgive === true) c.forgiven = c.noShows
       return owner ? c : { ...c, spent: 0 } // takings stay with the owner
     }))
 
+    if (route === 'POST staff/behind') {
+      const minutes = body.minutes, barberId = owner ? str(body.barberId, 20) : session.barberId, clients: BehindClient[] = []
+      let sent: Outgoing[] = []
+      check(minutes === 0 || BEHIND.includes(minutes), 400, 'time')
+      await commit(site(url), (db, _say, raw) => {
+        const barber = db.barbers.find(b => b.id === barberId && b.active), now = at(db)
+        check(barber, 404, 'notFound'); clients.length = 0; sent = []
+        if (minutes) barber.behind = { date: now.date, minutes }; else delete barber.behind
+        for (const b of db.bookings.filter(b => b.barberId === barberId && b.date === now.date && b.status === 'booked' && b.customerId).sort(inOrder)) {
+          // Whoever heard one time must hear the next one too, or they come at the wrong hour.
+          const near = b.start >= now.minute - 30 && b.start <= now.minute + SOON, first = !clients.some(c => c.customerId === b.customerId && b.group && db.bookings.find(x => x.id === c.id)?.group === b.group)
+          if (!first || !(near || b.told) || (!minutes && !b.told)) continue
+          clients.push({ id: b.id, name: b.name, customerId: b.customerId, lang: b.lang, start: b.start, told: b.told === minutes && !!b.push?.length, text: `${shopTitle(db, b.lang)}: ${compose(db, customerTexts[minutes ? 'behind' : 'ontime'][b.lang], { ...b, n: minutes }, b.lang)}` })
+          if ((b.told ?? 0) !== minutes) { const m = { ...pushOnly(db, minutes ? 'behind' : 'ontime', { ...b, n: minutes }, 3600), bookingId: b.id, url: '/my?code=' + b.code }; sent.push(m); raw(m) }
+          if (minutes) b.told = minutes; else delete b.told
+        }
+      })
+      return json({ clients: clients.map(c => ({ ...c, told: c.told || sent.some(m => m.bookingId === c.id && m.pushed) })) })
+    }
     if (route === 'POST staff/bookings') return json(await commit(site(url), (db, say) => {
       const p = person(db, body, false), barberId = owner ? str(body.barberId, 20) : session.barberId, items = pickItems(db, ids(body.serviceIds), true, barberId)
       check(db.barbers.some(b => b.id === barberId && b.active), 400, 'barber'); check(isDate(body.date), 400, 'time')
@@ -866,7 +897,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       check(b.status === 'inChair' || b.status === 'done' || b.status === 'noshow', 409, 'notActive')
       if (b.status !== 'inChair') check(!busy(db, b.barberId, b.date, { ignore: [b.id] }).some(t => overlaps(t, b)), 409, 'taken')
       if (b.status === 'done' && c && b.payment) { c.visits--; c.spent -= b.payment.amount; c.stamps = Math.max(0, c.stamps + (b.payment.free ? b.payment.stamps ?? every : -1)) }
-      if (b.status === 'noshow' && c) c.noShows--
+      if (b.status === 'noshow' && c) { c.noShows--; if (c.forgiven) c.forgiven = Math.min(c.forgiven, c.noShows) }
       const used = c?.rewards?.find(r => r.used === b.id), host = b.friend && db.customers.find(x => x.friendCode === b.friend!.code)
       if (used) delete used.used
       // What the friend brought goes too, unless it has been spent by now.
@@ -938,7 +969,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       check(team.every(x => x.barberId !== barberId && !busy({ ...db, blocks: db.blocks.filter(y => y !== x) }, x.barberId, v.date).some(t => overlaps(t, { start, end }))), 409, 'taken')
       for (const x of team) Object.assign(x, { date: v.date, start, end })
       if (b.wedding) { const w = db.weddings.find(x => x.id === b.wedding); if (w) { w.date = v.date; if (w.offer) Object.assign(w.offer, { start, end }) } }
-      Object.assign(b, { barberId, date: v.date, start, end, reminded: false, reminderTries: 0, eve: false, earlier: undefined }); if (b.customerId) say('moved', b)
+      Object.assign(b, { barberId, date: v.date, start, end, reminded: false, reminderTries: 0, eve: false, earlier: undefined, late: undefined, told: undefined }); if (b.customerId) say('moved', b)
     } else check(false, 400, 'action')
     chairOpened(db, freed, say, raw, [b.id])
   }
@@ -1033,6 +1064,17 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     /** Re-checks the owner inside the write, so a session that was just revoked cannot slip one more change in. */
     const change = <T>(fn: (db: Database) => T | Promise<T>) => transact(store, async db => { check((await readToken(db, token, clock()))?.role === 'owner', 401, 'signIn'); return fn(db) })
 
+    // Everything the shop has written down, to keep somewhere else. Never PINs, keys, codes of bookings or phones for notifications.
+    const month = path.match(/^owner\/copy(?:\/(\d{4}-\d\d))?$/)
+    if (month && req.method === 'GET') {
+      const brief = ({ id, date, start, end, name, phone, items, barberId, price, status, source, note, payment, deposit }: Booking): CopyBooking => ({ id, date, start, end, name, phone, items, barberId, price, status, source, note, payment, deposit })
+      if (month[1]) return json({ bookings: ((await store.get<Booking[]>('archive/' + month[1]))?.value ?? []).map(brief), sales: (await store.get<Sale[]>('sales/' + month[1]))?.value ?? [] } satisfies CopyMonth)
+      const { db } = await loadDatabase(store), keys = [...await store.list('archive/'), ...await store.list('sales/')]
+      return json({
+        customers: db.customers.map(({ name, phone, visits, noShows, spent, stamps, firstAt, lastAt, note, blocked }) => ({ name, phone, visits, noShows, spent, stamps, firstAt, lastAt, note, blocked })),
+        bookings: db.bookings.map(brief), sales: db.sales, giftCards: db.giftCards, expenses: db.expenses, months: [...new Set(keys.map(k => k.slice(-7)))].sort(),
+      } satisfies ShopCopy)
+    }
     if (route === 'PUT owner/settings') return json(await change(db => { applySettings(db.settings, body); return db.settings }))
     if (route === 'PUT owner/guide') return json(await change(db => {
       const what = canCheck(body.step) ? body.step : db.barbers.find(b => b.id === body.barberId)?.id
@@ -1275,7 +1317,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
         }
         return new Set(old.map(b => b.id))
       }
-      const visits = await move('archive/', db.bookings.filter(b => b.date < edge).map(({ push: _p, eve: _e, again: _a, back: _b, picture: _c, sooner: _s, earlier: _l, ...b }) => b)), sales = await move('sales/', db.sales.filter(b => b.date < edge))
+      const visits = await move('archive/', db.bookings.filter(b => b.date < edge).map(({ push: _p, eve: _e, again: _a, back: _b, picture: _c, sooner: _s, earlier: _l, late: _t, told: _o, ...b }) => b)), sales = await move('sales/', db.sales.filter(b => b.date < edge))
       if (visits.size || sales.size) await transact(store, d => { d.bookings = d.bookings.filter(b => !visits.has(b.id)); d.sales = d.sales.filter(b => !sales.has(b.id)); d.blocks = d.blocks.filter(b => b.date >= edge) })
       if (at(db).minute >= 180 && at(db).minute < 190) { // once a night
         const keys = await store.list('pic/'), { db } = await loadDatabase(store), used = new Set([...db.bookings.map(b => b.picture), ...db.customers.flatMap(c => c.cuts?.map(x => x.id) ?? [])])

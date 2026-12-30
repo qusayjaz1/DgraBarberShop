@@ -109,7 +109,7 @@ function Steps() {
               <Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" hint={t('phoneHint')} error={tried && phone.replace(/\D/g, '').length < 9 ? t('e_phone') : ''} />
               <Area label={t('note')} hint={t('noteHint')} value={note} onChange={setNote} rows={2} max={160} auto />
               <PicturePick value={picture} onPick={setPicture} />
-              {c.settings.depositAsk > 0 && mine.length > 0 && <p className="ahead">{t('dueNotice', { n: money(Math.min(c.settings.depositAsk, priced(mine, pick).reduce((n, x) => n + x.price, 0))) })}</p>}
+              {c.settings.depositAsk > 0 && mine.length > 0 && <p className={c.settings.depositMissed ? 'muted' : 'ahead'}>{t(c.settings.depositMissed ? 'dueMaybe' : 'dueNotice', { n: money(Math.min(c.settings.depositAsk, priced(mine, pick).reduce((n, x) => n + x.price, 0))) })}</p>}
             </form>}
           </motion.div>
         </AnimatePresence>

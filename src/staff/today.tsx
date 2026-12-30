@@ -1,7 +1,8 @@
 import { motion } from 'motion/react'
-import { Ban, CalendarPlus, UserPlus } from 'lucide-react'
+import { Ban, CalendarPlus, Hourglass, UserPlus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Booking, QueueEntry, StaffBarber } from '../../shared/types.ts'
+import { behindOn } from '../../shared/late.ts'
 import { dayFor } from '../../shared/slots.ts'
 import { weekday } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
@@ -10,12 +11,13 @@ import { BellRow, useBell } from '../bell.tsx'
 import { remembered } from '../lib/data.tsx'
 import { tileOf } from '../heads.ts'
 import { Button, CutPic, ease, Face, Rolling, Sheet } from '../ui.tsx'
+import { BehindSheet } from './behind.tsx'
 import { GuideCard } from './guide.tsx'
 import { AddSheet, type AddKind } from './add-sheet.tsx'
 import { useAct, useStaff } from './state.tsx'
 
 export function Today() {
-  const i = useI18n(), { t } = i, { s, owner } = useStaff(), [add, setAdd] = useState<AddKind | ''>('')
+  const i = useI18n(), { t } = i, { s, owner } = useStaff(), [add, setAdd] = useState<AddKind | ''>(''), [slow, setSlow] = useState(false)
   // Offered at the top until it is answered, then it waits at the foot of the page.
   const bell = useBell('staff', {}), [later, setLater] = useState(() => !!remembered.get('bell-later')), ask = !later && !s.guide && (bell.state === 'off' || bell.state === 'home')
   const list = s.bookings.filter(b => b.date === s.today && b.status !== 'cancelled').sort((a, b) => a.start - b.start)
@@ -25,7 +27,7 @@ export function Today() {
   return (
     <>
       <header className="desk-head"><h1>{i.date(s.today, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
-        <div className="row"><Button onClick={() => setAdd('booking')}><CalendarPlus size={18} />{t('addBooking')}</Button><Button kind="line" onClick={() => setAdd('queue')}><UserPlus size={18} />{t('addWalkin')}</Button><Button kind="line" onClick={() => setAdd('block')}><Ban size={18} />{t('blockTime')}</Button></div></header>
+        <div className="row"><Button onClick={() => setAdd('booking')}><CalendarPlus size={18} />{t('addBooking')}</Button><Button kind="line" onClick={() => setAdd('queue')}><UserPlus size={18} />{t('addWalkin')}</Button><Button kind="line" onClick={() => setAdd('block')}><Ban size={18} />{t('blockTime')}</Button>{team.some(b => b.active) && <Button kind="line" onClick={() => setSlow(true)}><Hourglass size={18} />{t('behindBtn')}</Button>}</div></header>
       <dl className="tally"><div><dt>{t('bookedToday')}</dt><dd><Rolling value={next.length} /></dd></div><div><dt>{t('doneToday')}</dt><dd><Rolling value={past.filter(b => b.status === 'done').length} /></dd></div><div><dt>{t('takenToday')}</dt><dd className="num">{i.money(s.taken, s.settings.currency)}</dd></div></dl>
       <GuideCard />
       {ask && <BellRow bell={bell} why="bellStaff" onLater={() => { remembered.set('bell-later', '1'); setLater(true) }} />}
@@ -38,6 +40,7 @@ export function Today() {
       </div>
       {!ask && <BellRow bell={bell} why="bellStaff" />}
       {add && <AddSheet kind={add} onClose={() => setAdd('')} />}
+      {slow && <BehindSheet team={team.filter(b => b.active)} onClose={() => setSlow(false)} />}
     </>
   )
 }
@@ -62,7 +65,7 @@ function Board({ team, list }: { team: StaffBarber[]; list: Booking[] }) {
                 {(h ? [[first * 60, h.start], ...(h.rest ? [[h.rest.start, h.rest.end]] : []), [h.end, last * 60]] : [[first * 60, last * 60]]).filter(([a, z]) => z > a).map(([a, z]) => <i key={a} className="lane-off" style={{ insetInlineStart: x(a), inlineSize: x(z) - x(a) }} />)}
                 {now && <i className="lane-now" style={{ insetInlineStart: x(s.now) }} />}
                 {blocks.filter(z => !z.barberId || z.barberId === b.id).map(z => x(z.end) > x(z.start) && <span key={z.id} className="lane-block" style={{ insetInlineStart: x(z.start), inlineSize: x(z.end) - x(z.start) - 2 }}><bdi>{z.reason || t('blocked')}</bdi></span>)}
-                {mine.map(z => <button key={z.id} type="button" className={`lane-item is-${z.status}`} style={{ insetInlineStart: x(z.start), inlineSize: Math.max(44, x(z.end) - x(z.start) - 2) }} onClick={() => open(z)}><b><bdi>{z.name}</bdi></b><small className="num">{i.time(z.start)}{t('comma')}{i.names(z.items)}</small></button>)}
+                {mine.map(z => <button key={z.id} type="button" className={`lane-item is-${z.status}`} style={{ insetInlineStart: x(z.start), inlineSize: Math.max(44, x(z.end) - x(z.start) - 2) }} onClick={() => open(z)}><b><bdi>{z.name}</bdi></b><small className="num">{i.time(z.start)}{z.status === 'booked' && z.late ? <>{t('comma')}{t('lateBadge', { n: z.late })}</> : null}{t('comma')}{i.names(z.items)}</small></button>)}
               </div>
             </div>
           )
@@ -73,9 +76,9 @@ function Board({ team, list }: { team: StaffBarber[]; list: Booking[] }) {
 }
 
 function LaneHead({ b, on, next }: { b: StaffBarber; on?: Booking; next?: Booking }) {
-  const i = useI18n(), { t } = i, { s, open } = useStaff(), act = useAct(), left = on ? on.end - s.now : 0
+  const i = useI18n(), { t } = i, { s, open } = useStaff(), act = useAct(), left = on ? on.end - s.now : 0, behind = behindOn(b, s.today)
   return (
-    <div className="lane-head"><Face name={i.of(b)} photo={b.photo} size={44} /><span className="grow"><b>{i.of(b)}</b><small className={left < 0 ? 'num over' : 'num'}>{on ? left < 0 ? t('minOver', { n: -left }) : t('minLeft', { n: left }) : next ? t('untilNext', { t: i.time(next.start) }) : t('chairFree')}</small></span>
+    <div className="lane-head"><Face name={i.of(b)} photo={b.photo} size={44} /><span className="grow"><b>{i.of(b)}</b><small className={left < 0 ? 'num over' : 'num'}>{on ? left < 0 ? t('minOver', { n: -left }) : t('minLeft', { n: left }) : next ? t('untilNext', { t: i.time(next.start) }) : t('chairFree')}</small>{behind > 0 && <span className="status status-noshow num">{t('behindBadge', { n: behind })}</span>}</span>
       {on ? <Button small onClick={() => open(on)}>{t('finish')}</Button> : next && <Button small kind="line" busy={act.busy} aria-label={`${t('start')}: ${next.name}`} onClick={() => act('POST', 'staff/bookings/' + next.id, { action: 'start' })}>{t('start')}</Button>}</div>
   )
 }
@@ -87,7 +90,7 @@ export function Row({ b, day }: { b: Booking; day?: boolean }) {
       <span className="line-time num">{day && <small>{i.date(b.date, { day: 'numeric', month: 'short' })}</small>}{i.time(b.start)}</span>
       {b.cut ? <span className="mini-tile" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span> : <span className="mini-tile" />}
       <span className="grow"><b><bdi>{b.name}</bdi></b><small>{i.names(b.items)}{owner && <>{t('comma')}{i.of(s.barbers.find(x => x.id === b.barberId))}</>}</small></span>
-      {b.payment ? <span className="num">{i.money(b.payment.amount, s.settings.currency)}</span> : late ? <span className="status status-noshow">{t('late')}</span> : b.status === 'booked' && b.due && !b.deposit ? <span className="status">{t(b.saidPaid ? 'dueBadgeCheck' : 'dueBadge')}</span> : b.status !== 'booked' && <Status s={b.status} />}
+      {b.payment ? <span className="num">{i.money(b.payment.amount, s.settings.currency)}</span> : b.status === 'booked' && b.late ? <span className="status status-noshow num">{t('lateBadge', { n: b.late })}</span> : late ? <span className="status status-noshow">{t('late')}</span> : b.status === 'booked' && b.due && !b.deposit ? <span className="status">{t(b.saidPaid ? 'dueBadgeCheck' : 'dueBadge')}</span> : b.status !== 'booked' && <Status s={b.status} />}
     </button></motion.li>
   )
 }

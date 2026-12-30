@@ -7,7 +7,7 @@ import { remembered, tickets, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
 import { carried, go, handoff } from '../lib/router.ts'
 import { Bell } from '../bell.tsx'
-import { BookingBell, Deposit, Earlier, Friend } from './ahead.tsx'
+import { BookingBell, Deposit, Earlier, Friend, Late } from './ahead.tsx'
 import { tileOf } from '../heads.ts'
 import { Area, Button, Confirm, CutPic, Field, Segments, Sheet, useRun, useToast } from '../ui.tsx'
 import { Party } from './book.tsx'
@@ -56,6 +56,7 @@ function Mine({ data, onChange, onBack }: { data: CustomerBooking; onChange: (r:
       <div className="stack">
         <h1>{t(`st_${b.status}`)}</h1>
         {data.party.length > 1 && <Party data={data} total />}
+        <Late data={data} onChange={onChange} />
         <Earlier data={data} onChange={onChange} onTaken={() => { toast(t('moved')); void refresh() }} />
         <Deposit data={data} onChange={onChange} />
         {b.status === 'booked' && <><div className="row"><Button disabled={!data.canChange} onClick={() => setSheet('move')}>{t('change')}</Button><Button kind="line" disabled={!data.canChange} onClick={() => setSheet('cancel')}>{t('cancelBooking')}</Button></div>

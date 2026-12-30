@@ -88,3 +88,4 @@ fieldset { border: 0; padding: 0; margin: 0 } legend { font-weight: 550; font-si
 @media (max-width: 560px) { .links li { flex-wrap: wrap; gap: 10px } .links .grow { flex-basis: 100% } }
 .wanted { display: flex; align-items: center; gap: 16px } .wanted .pic { inline-size: 120px; block-size: 140px }
 .cuts.small { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)) } .cuts.small li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px } .cuts.small .pic { grid-column: 1 / -1; inline-size: 100%; block-size: 128px } .cuts.small small { min-block-size: 44px; display: flex; align-items: center }
+.told { padding-block: 12px; flex-wrap: nowrap } .told small { display: block; margin-block-start: 2px } .told .btn { flex: none }

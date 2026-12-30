@@ -1,5 +1,6 @@
 import { Copy, Send } from 'lucide-react'
 import type { CustomerBooking } from '../../shared/types.ts'
+import { LATE } from '../../shared/late.ts'
 import { movedTo, quietOff, sum } from '../../shared/quiet.ts'
 import { BellRow, useBell } from '../bell.tsx'
 import { api } from '../lib/api.ts'
@@ -24,6 +25,17 @@ export function Deposit(props: Props) {
         <div className="row">{s.depositLink && <a className="btn btn-main" href={s.depositLink} target="_blank" rel="noreferrer">{t('dueOpen')}</a>}<Button kind={s.depositLink ? 'line' : 'main'} busy={run.busy} onClick={() => run(() => mine('paid'))}>{t('dueDone')}</Button></div><p className="muted">{t('dueRest')}</p></>}
     </section>
   )
+}
+
+/** On the day: what the chair says about its own time, and one tap for a client who will not make it in time. */
+export function Late(props: Props) {
+  const i = useI18n(), { t } = i, toast = useToast(), run = useRun(), mine = useMine(props), { booking: b, late, behind } = props.data
+  const say = (minutes: number) => void run(async () => { await mine('late', { minutes }); if (minutes) toast(t('lateTold')) })
+  return <>
+    {behind > 0 && <p className="ahead" role="status">{t('behindMine', { n: behind, t: i.time(b.start + behind) })}</p>}
+    {late !== null && <section className="panel stack" aria-label={t('lateTitle')}><div><h2>{t('lateTitle')}</h2><p className="muted" role="status">{late ? t('lateSaid', { n: late }) : t('lateText')}</p></div>
+      <div className="late-steps" role="group" aria-label={t('lateTitle')}>{LATE.map(n => <button key={n} type="button" className="chip num" aria-pressed={late === n} disabled={run.busy} onClick={() => say(n)}>{t('minShort', { n })}</button>)}{late > 0 && <Button small kind="line" busy={run.busy} onClick={() => say(0)}>{t('lateNot')}</Button>}</div></section>}
+  </>
 }
 
 /** A chair that came free before theirs. It is there until somebody takes it. */

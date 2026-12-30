@@ -27,6 +27,8 @@ export interface Settings {
   /** Where a review on Google is written. The same for everybody, never only for the happy ones. */
   googleReview: string
   /** Asked ahead for a booking made online, and how to pay it. 0 is no deposit. The money goes to the shop directly, never through the app. */
+  /** Missed visits after which that deposit is asked for. Nought asks everyone. */
+  depositMissed?: number
   depositAsk: number; depositLink: string; depositHow: string; depositHowAr: string; depositHowHe: string
   autoConfirm: boolean
   quiet?: QuietHours[]
@@ -60,9 +62,11 @@ export interface Barber extends Named {
   /** Set by the owner: may change their own days; may work when the shop is closed. */
   ownsHours: boolean; anyHours: boolean
   weddings: boolean
+  /** How many minutes this chair runs behind, said by hand and true for that day only. */
+  behind?: { date: string; minutes: number }
   pinHash: string; pinVersion: number
 }
-export type PublicBarber = Omit<Barber, 'pinHash' | 'pinVersion' | 'commission' | 'ownsHours'>
+export type PublicBarber = Omit<Barber, 'pinHash' | 'pinVersion' | 'commission' | 'ownsHours' | 'behind'>
 export type StaffBarber = Omit<Barber, 'pinHash'> & { hasPin: boolean }
 
 export type BookingStatus = 'booked' | 'inChair' | 'done' | 'noshow' | 'cancelled'
@@ -89,6 +93,8 @@ export interface Booking {
   picture?: string
   /** Would come sooner, and the last time that was offered. */
   sooner?: boolean; earlier?: { date: string; start: number }
+  /** Minutes the client says they will be late. It moves nothing. */
+  late?: number; /** What they were last told the chair runs behind. */ told?: number
   /** A deposit asked for online, and whether the customer says it is paid. Only `deposit` below is money. */
   due?: number; saidPaid?: boolean
   /** The wedding request this came from, and money paid ahead for it. */
@@ -115,6 +121,8 @@ export interface WaitEntry {
 export interface Customer {
   id: string; name: string; phone: string; note: string; visits: number; noShows: number; spent: number
   stamps: number; firstAt: string; lastAt: string; blocked: boolean
+  /** Missed visits the owner lets go of. They stay counted in `noShows`. */
+  forgiven?: number
   cuts?: SavedCut[]; /** The day they were asked for a Google review. */ askedGoogle?: string
   /** Their own link for friends, and what those friends brought. `id` is the friend's visit, `used` the one it came off. */
   friendCode?: string; rewards?: { id: string; amount: number; date: string; used?: string }[]
@@ -124,7 +132,7 @@ export interface Review {
   createdAt: string; status: 'pending' | 'shown' | 'hidden'
 }
 export interface Message {
-  id: string; to: string; name: string; kind: TemplateKey | 'manual' | 'tomorrow' | 'next' | 'again' | 'back' | 'google' | 'earlier' | 'deposit' | 'friend'; text: string; createdAt: string
+  id: string; to: string; name: string; kind: TemplateKey | 'manual' | 'tomorrow' | 'next' | 'again' | 'back' | 'google' | 'earlier' | 'deposit' | 'friend' | 'behind' | 'ontime'; text: string; createdAt: string
   status: 'sent' | 'failed' | 'notSent'; /** It went as a notification, not as a text. */ by?: 'push'
 }
 export interface Product extends Named { price: number; cost: number; stock: number; lowAt: number; photo: string; active: boolean }
@@ -196,10 +204,23 @@ export interface CustomerBooking {
   friend: { off: number; code: string; waiting: number[] } | null
   /** Null when nothing was asked. */
   deposit: { amount: number; state: 'due' | 'said' | 'paid' } | null
+  /** Minutes they said they will be late. Null when it is not the time to say so. */
+  late: number | null; /** How many minutes the chair runs behind today. */ behind: number
   /** Whether they want to hear of an earlier chair. Null when that cannot be offered. */
   /** Whether they sent the barber a picture, and how many finished cuts are saved for them. */
   picture: boolean; cuts: number
   sooner: boolean | null; /** One that is free right now. */ earlier: { date: string; start: number } | null
+}
+/** Someone whose visit starts later because the chair runs behind. `told` is whether their phone showed it. */
+export interface BehindClient { id: string; name: string; customerId: string; lang: Lang; start: number; told: boolean; /** The same words, in their language, to send by hand. */ text: string }
+/** What the owner can take away: every list, without anything that opens a door. */
+export type CopyBooking = Pick<Booking, 'id' | 'date' | 'start' | 'end' | 'name' | 'phone' | 'items' | 'barberId' | 'price' | 'status' | 'source' | 'note' | 'payment' | 'deposit'>
+export interface CopyMonth { bookings: CopyBooking[]; sales: Sale[] }
+export interface ShopCopy extends CopyMonth {
+  customers: Pick<Customer, 'name' | 'phone' | 'visits' | 'noShows' | 'spent' | 'stamps' | 'firstAt' | 'lastAt' | 'note' | 'blocked'>[]
+  giftCards: GiftCard[]; expenses: Expense[]
+  /** Older months, to be asked for one at a time so no answer gets too big. */
+  months: string[]
 }
 export interface QueuePlace { code: string; status: QueueEntry['status']; ahead: number; minutes: number; name: string }
 

@@ -99,20 +99,24 @@ export const customerTexts: Record<Exclude<Message['kind'], 'manual' | 'broadcas
   earlier: { en: '{name}, an earlier chair opened: {date} at {time} with {barber}. First to take it gets it.', ar: '{name}، توفر موعد أبكر: {date} الساعة {time} عند {barber}. الأسبقية لمن يأخذه أولاً.', he: '{name}, התפנה תור מוקדם יותר: {date} בשעה {time} אצל {barber}. כל הקודם זוכה.' },
   deposit: { en: '{name}, your deposit arrived. Your chair on {date} at {time} is kept.', ar: '{name}، وصل العربون. كرسيك محفوظ يوم {date} الساعة {time}.', he: '{name}, המקדמה התקבלה. הכיסא שמור ל{date} בשעה {time}.' },
   friend: { en: '{name}, your friend has been here. Your next visit costs less, thank you.', ar: '{name}، زارنا صديقك. زيارتك القادمة بسعر أقل، شكراً لك.', he: '{name}, מי ששלחת אלינו כבר ביקר כאן. הביקור הבא יעלה לך פחות, תודה.' },
+  behind: { en: '{name}, the chair runs about {n} min behind today. Your visit at {time} starts around {later}.', ar: '{name}، الكرسي متأخر اليوم نحو {n} د. زيارتك الساعة {time} تبدأ قرابة {later}.', he: '{name}, יש היום עיכוב של כ-{n} דקות. התור של {time} יתחיל בערך ב-{later}.' },
+  ontime: { en: '{name}, the chair is back on time. See you at {time}.', ar: '{name}، عاد الكرسي إلى موعده. نراك الساعة {time}.', he: '{name}, העיכוב הסתיים. נתראה בשעה {time}.' },
   offer: { en: 'The price for your wedding day on {date} is ready. Tap to answer.', ar: 'عرض السعر ليوم زفافك {date} جاهز. اضغط للرد.', he: 'ההצעה ליום החתונה ב{date} מוכנה. אפשר לענות כאן.' },
 }
-export type Ring = 'new' | 'moved' | 'off' | 'ask' | 'paid'
+export type Ring = 'new' | 'moved' | 'off' | 'ask' | 'paid' | 'late' | 'coming'
 export const staffTexts: Record<Ring, { title: Text; body: Text }> = {
   new: { title: { en: 'New booking', ar: 'حجز جديد', he: 'תור חדש' }, body: { en: '{name}, {date} at {time}. {service}, {barber}', ar: '{name}، {date} الساعة {time}. {service}، {barber}', he: '{name}, {date} בשעה {time}. {service}, {barber}' } },
   moved: { title: { en: 'Booking moved', ar: 'تغيّر موعد', he: 'תור הוזז' }, body: { en: '{name}, now {date} at {time}. {barber}', ar: '{name}، أصبح {date} الساعة {time}. {barber}', he: '{name}, עכשיו {date} בשעה {time}. {barber}' } },
   off: { title: { en: 'Booking cancelled', ar: 'أُلغي حجز', he: 'תור בוטל' }, body: { en: '{name}, {date} at {time}. {barber}', ar: '{name}، {date} الساعة {time}. {barber}', he: '{name}, {date} בשעה {time}. {barber}' } },
   paid: { title: { en: 'Deposit to check', ar: 'عربون للتحقق', he: 'מקדמה לבדיקה' }, body: { en: '{name} says the deposit for {date} at {time} is paid. Check, then confirm it.', ar: 'يقول {name} إن عربون {date} الساعة {time} دُفع. تحقق ثم أكّده.', he: 'התקבל עדכון מ{name}: המקדמה ל{date} בשעה {time} שולמה. כדאי לבדוק ולאשר.' } },
+  late: { title: { en: 'Running late', ar: 'زبون متأخر', he: 'איחור לתור' }, body: { en: '{name} comes about {n} min late for {time}. {barber}', ar: '{name} يتأخر نحو {n} د عن موعد {time}. {barber}', he: '{name}: איחור של כ-{n} דקות לתור של {time}. {barber}' } },
+  coming: { title: { en: 'On time after all', ar: 'سيصل في موعده', he: 'מגיעים בזמן' }, body: { en: '{name} comes at {time} as booked. {barber}', ar: '{name} يأتي الساعة {time} كما حجز. {barber}', he: '{name}: מגיעים ב-{time} כמו שנקבע. {barber}' } },
   ask: { title: { en: 'Wedding request', ar: 'طلب عرس', he: 'בקשה לחתונה' }, body: { en: '{name}, {date}. Tap to answer.', ar: '{name}، {date}. اضغط للرد.', he: '{name}, {date}. אפשר לענות כאן.' } },
 }
-export type NoteFacts = { name?: string } & Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items'>>
+export type NoteFacts = { name?: string; /** Minutes. */ n?: number } & Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items'>>
 export function compose(db: Database, t: string, f: NoteFacts, lang: Lang) {
   const values: Record<string, string> = {
-    name: f.name ?? '', date: f.date ? formatDate(f.date, lang) : '', time: f.start === undefined ? '' : hhmm(f.start), barber: say(db.barbers.find(b => b.id === f.barberId), 'name', lang),
+    name: f.name ?? '', date: f.date ? formatDate(f.date, lang) : '', time: f.start === undefined ? '' : hhmm(f.start), n: String(f.n ?? ''), later: f.start === undefined ? '' : hhmm(f.start + (f.n ?? 0)), barber: say(db.barbers.find(b => b.id === f.barberId), 'name', lang),
     service: (f.items ?? []).map(i => say(i, 'name', lang)).join(' + '),
   }
   return t.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '')

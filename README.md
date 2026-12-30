@@ -13,6 +13,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Move, cancel or repeat a booking with the code and phone number, alone or for the whole group
 - Show the barber a picture of the cut, and find the cuts their barber saved, to book the same again
 - Pay less in the shop's quiet hours, and see the new price before moving a booking
+- Say "I am running late" on the day with one tap, and see when the chair itself runs behind
 - Send a friend a link of their own, and get something off the next visit once the friend has been
 - Waitlist for full days, loyalty card, reviews, calendar links, products on the shelf
 
@@ -41,6 +42,8 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Holidays: several days at once with other hours, for bookings only or walk-ins only; customers see them on the shop page
 - Prepaid cards: so many visits for one service at one price, sold at the desk, with the rest given back when needed
 - Quiet hours: days and times when a booked visit costs less. There is no way to make busy hours cost more
+- Running behind: say how many minutes a chair is late, and the next clients are told. Those without notifications are listed with a ready WhatsApp message
+- A copy of the shop's data as one spreadsheet, for the owner only. It is for keeping and reading; it cannot be loaded back
 - What a client gets off for a friend who came
 - Haircut wall, products and stock, gift cards, services, prices, team, hours, reviews, photos, message texts
 - Links for Google and Instagram, and how many bookings came through each, through the poster, a friend, a picture card and after a reminder
@@ -89,7 +92,7 @@ Without Twilio no text messages go out. Each message is prepared with a WhatsApp
 
 A new shop starts with example services, hours and barbers. Until they are replaced, the owner sees a setup guide on Today: contact, hours, prices, team, and the link to share.
 
-A shop can ask for a deposit on online bookings (Shop, Settings). Customers pay the shop directly, with its own link or instructions, and the staff confirm that it arrived. The app never holds money or card details.
+A shop can ask for a deposit on online bookings (Shop, Settings). Customers pay the shop directly, with its own link or instructions, and the staff confirm that it arrived. It can be asked of everyone, or only of clients who missed one or more visits. The app never holds money or card details.
 
 Notifications on phones need no account and no setting. Customers turn them on from their booking, the queue, the waitlist or a wedding request, and hear the evening before, shortly before, when they are next, and when the shop changes something. Barbers and the owner turn them on under Today and hear about online bookings, changes, cancellations and wedding requests. Customers can also ask to hear when an earlier chair opens, and are asked about their next cut some weeks after a visit (under Shop, Settings). An iPhone takes them only after the app is added to its Home Screen, and the app shows how. The first run makes a key and keeps it in the store as `push-keys`; without it every phone has to be turned on again.
 

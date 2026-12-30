@@ -14,6 +14,7 @@ import { PackageLine } from '../customer/weddings.tsx'
 import { whereAmI } from '../platform/shops.tsx'
 import { Stars } from '../customer/home.tsx'
 import { In3, PhotoPick, readPhoto, textsOf, type Texts } from './bits.tsx'
+import { CopyData } from './copy.tsx'
 import { Hours } from './hours.tsx'
 import { Links, Sources } from './links.tsx'
 import { bookingUrl, urlFrom } from '../lib/links.ts'
@@ -152,9 +153,9 @@ function SettingsForm() {
     <section className="stack"><h2>{t('rules')}</h2><div className="grid2">{num('slotMinutes', 'slotMinutes')}{num('leadMinutes', 'leadMinutes')}{num('daysAhead', 'daysAhead')}{num('cancelHours', 'cancelHours')}{num('maxActivePerPhone', 'maxActive')}{num('loyaltyEvery', 'loyaltyEvery')}{num('remindHours', 'remindHours')}</div><Toggle label={t('queueOnLabel')} on={f.queueOn} onChange={queueOn => setF({ ...f, queueOn })} /><Toggle label={t('autoConfirm')} on={f.autoConfirm} onChange={autoConfirm => setF({ ...f, autoConfirm })} /></section>
     <section className="stack"><h2>{t('afterVisit')}</h2><p className="muted">{t('afterVisitHint')}</p><div className="grid2">{num('againWeeks', 'againWeeks')}{num('backWeeks', 'backWeeks')}</div>{text('googleReview', 'googleReviewLabel')}<p className="muted">{t('googleReviewHint')}</p></section>
     <section className="stack"><h2>{t('friendTitle')}</h2><p className="muted">{t('friendHint')}</p><div className="grid2">{num('friendOff', 'friendOffLabel')}</div></section>
-    <section className="stack"><h2>{t('depositOnline')}</h2><p className="muted">{t('depositOnlineHint')}</p><div className="grid2">{num('depositAsk', 'depositAskLabel')}{text('depositLink', 'depositLinkLabel')}</div>{in3('depositHow', 'depositHowLabel')}</section>
+    <section className="stack"><h2>{t('depositOnline')}</h2><p className="muted">{t('depositOnlineHint')}</p><div className="grid2">{num('depositAsk', 'depositAskLabel')}<Select label={t('depositWho')} value={String(f.depositMissed ?? 0)} onChange={v => setF({ ...f, depositMissed: Number(v) })} options={[...new Set([0, 1, 2, 3, f.depositMissed ?? 0])].map(n => ({ value: String(n), label: n ? t('depositAfter', { n }) : t('depositAll') }))} />{text('depositLink', 'depositLinkLabel')}</div>{!!f.depositMissed && <p className="muted">{t('depositWhoHint')}</p>}{in3('depositHow', 'depositHowLabel')}</section>
     <section className="stack"><div className="row between"><h2>{t('automatic')}</h2><Segments label={t('automatic')} value={lang} onChange={setLang} options={langs.map(l => ({ value: l.id, label: l.label }))} /></div><p className="muted">{t('fields')}</p>{kinds.map(k => <Area key={lang + k} label={t(`k_${k}`)} rows={2} auto value={f[box][k]} onChange={v => setF({ ...f, [box]: { ...f[box], [k]: v } })} />)}</section>
-    <div className="row end sticky"><Button type="submit" busy={act.busy}>{t('save')}</Button></div></form><PinForm /></>
+    <div className="row end sticky"><Button type="submit" busy={act.busy}>{t('save')}</Button></div></form><PinForm />{!__DEMO__ && <CopyData />}</>
 }
 function PinForm() {
   const { t } = useI18n(), run = useRun(), toast = useToast(), [current, setCurrent] = useState(''), [pin, setPin] = useState(''), clean = (v: string) => v.replace(/\D/g, '').slice(0, 12)
