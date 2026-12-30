@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Package, WeddingView } from '../../shared/types.ts'
 import { addDays, hhmm, minutes } from '../../shared/time.ts'
 import { quote } from '../../shared/weddings.ts'
+import { Bell } from '../bell.tsx'
 import { api } from '../lib/api.ts'
 import { remembered, tickets, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
@@ -82,6 +83,7 @@ function Asked({ view: w, phone, onChange, onBack }: { view: WeddingView; phone:
         </dl>}
         {w.status === 'offered' && <div className="row"><Button busy={run.busy} onClick={() => run(() => answer('accept'))}>{t('acceptOffer')}</Button><Button kind="line" onClick={() => setSure(true)}>{t('declineOffer')}</Button></div>}
         {w.status === 'new' && <div className="row"><Button kind="line" onClick={() => setSure(true)}>{t('cancelRequest')}</Button></div>}
+        {(w.status === 'new' || w.status === 'offered') && <Bell why="bellWedding" weddings={[{ code: w.code, phone }]} />}
         {call && <div className="row"><a className="btn btn-line" href={'tel:' + call.replace(/[^\d+]/g, '')}><Phone size={18} />{t('call')} <bdi dir="ltr">{call}</bdi></a></div>}
         <button type="button" className="text-btn" onClick={onBack}>{t('back')}</button>
       </div>

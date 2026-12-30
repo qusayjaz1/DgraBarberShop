@@ -34,7 +34,7 @@ export function cornerOf(store: Store, id: string): Store {
 
 const first = (now: Date): ShopEntry => ({ id: FIRST, kind: 'shop', status: 'live', contact: { name: '', phone: '' }, createdAt: now.toISOString(), invite: '' })
 
-export function createPlatform({ store, sms, now: clock = () => new Date(), setupCode, inlineImages }: Pick<ApiOptions, 'store' | 'sms' | 'now' | 'setupCode' | 'inlineImages'>) {
+export function createPlatform({ store, sms, push, now: clock = () => new Date(), setupCode, inlineImages }: Pick<ApiOptions, 'store' | 'sms' | 'push' | 'now' | 'setupCode' | 'inlineImages'>) {
   async function directory(): Promise<{ dir: Directory; etag: string }> {
     for (;;) {
       const found = await store.get<Directory>('directory')
@@ -67,7 +67,7 @@ export function createPlatform({ store, sms, now: clock = () => new Date(), setu
     const live = e.status === 'live'
     // A shop nobody has approved must not send texts someone else pays for.
     return createApi({
-      store: cornerOf(store, e.id), shared: store, sms: live ? sms : { ...sms, on: false, send: async () => false }, now: clock, inlineImages, live, needsOwner: e.id === FIRST, base, shops: dir.shops.filter(s => s.status === 'live').length,
+      store: cornerOf(store, e.id), shared: store, push, sms: live ? sms : { ...sms, on: false, send: async () => false }, now: clock, inlineImages, live, needsOwner: e.id === FIRST, base, shops: dir.shops.filter(s => s.status === 'live').length,
       setupCode: e.invite || (e.id === FIRST ? setupCode : randomCode(24)), textsPerDay: e.id === FIRST ? undefined : TEXTS_PER_SHOP, plan: ownerPlan(e, dir),
     })
   }

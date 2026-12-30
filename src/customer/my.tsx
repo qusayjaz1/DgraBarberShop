@@ -5,6 +5,7 @@ import { api } from '../lib/api.ts'
 import { remembered, tickets, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
 import { go, handoff } from '../lib/router.ts'
+import { Bell } from '../bell.tsx'
 import { tileOf } from '../heads.ts'
 import { Area, Button, Confirm, CutPic, Field, Segments, Sheet, useRun, useToast } from '../ui.tsx'
 import { Party } from './book.tsx'
@@ -20,11 +21,12 @@ export function My() {
     void Promise.all(tickets.here().filter(x => !x.wedding).map(x => api<CustomerBooking>('POST', 'my/find', { code: x.code, phone: x.phone }).catch(e => { if (e.message === 'notFound') tickets.drop(x.code); return null }))).then(l => setMine(l.filter(x => x !== null)))
   }, [])
   const onChange = (r: CustomerBooking) => { setFound(r); setMine(l => l.map(x => x.booking.code === r.booking.code ? r : x)) }
+  const live = mine.filter(m => m.booking.status === 'booked').map(m => ({ code: m.booking.code, phone: m.booking.phone }))
   if (found) return <Mine key={found.booking.code} data={found} onChange={onChange} onBack={() => setFound(null)} />
   return (
     <div className="wrap narrow page">
       <h1>{t('findTitle')}</h1>
-      {mine.length > 0 && <><h2 className="sub">{t('savedHere')}</h2><ul className="choices">{mine.sort((a, b) => (b.booking.date + b.booking.start).localeCompare(a.booking.date + a.booking.start)).map(m => <li key={m.booking.code}><MineRow m={m} onOpen={() => setFound(m)} /></li>)}</ul></>}
+      {mine.length > 0 && <><h2 className="sub">{t('savedHere')}</h2><ul className="choices">{mine.sort((a, b) => (b.booking.date + b.booking.start).localeCompare(a.booking.date + a.booking.start)).map(m => <li key={m.booking.code}><MineRow m={m} onOpen={() => setFound(m)} /></li>)}</ul>{live.length > 0 && <Bell key={live.length} why="bellBooking" code={live[0].code} tickets={live} />}</>}
       <form className="stack panel" onSubmit={e => { e.preventDefault(); void run(() => find(code, phone)) }}>
         <Field label={t('code')} value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={10} dir="ltr" autoCapitalize="characters" autoComplete="off" className="code-input" />
         <Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" autoComplete="tel" dir="ltr" />
@@ -51,6 +53,7 @@ function Mine({ data, onChange, onBack }: { data: CustomerBooking; onChange: (r:
         {data.party.length > 1 && <Party data={data} total />}
         {b.status === 'booked' && <><div className="row"><Button disabled={!data.canChange} onClick={() => setSheet('move')}>{t('change')}</Button><Button kind="line" disabled={!data.canChange} onClick={() => setSheet('cancel')}>{t('cancelBooking')}</Button></div>
           {!data.canChange && <p className="muted">{t('lateNotice', { n: c.settings.cancelHours })}</p>}{!data.canChange && c.settings.phone && <a className="btn btn-line" href={'tel:' + c.settings.phone.replace(/[^\d+]/g, '')}><Phone size={18} />{t('call')} <bdi dir="ltr">{c.settings.phone}</bdi></a>}</>}
+        {b.status === 'booked' && <Bell why="bellBooking" code={b.code} tickets={[who]} />}
         {(b.status === 'done' || b.status === 'cancelled' || b.status === 'noshow') && <div className="row"><Button onClick={() => go('book', { styleId: b.cut?.id, fade: b.cut?.fade, serviceIds: b.items.map(x => x.id), barberId: b.barberId })}>{t('again')}</Button></div>}
         {b.status === 'done' && !b.reviewed && <form className="panel stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('review', { rating, text }); toast(t('thanks')) }) }}>
           <h2>{t('rate')}</h2><div className="rate" role="radiogroup" aria-label={t('rate')}>{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={t('star', { n })} className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}><Star size={30} /></button>)}</div>

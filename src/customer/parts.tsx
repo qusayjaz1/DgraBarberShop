@@ -6,6 +6,7 @@ import { addDays } from '../../shared/time.ts'
 import { api } from '../lib/api.ts'
 import { useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
+import { Bell } from '../bell.tsx'
 import { tileOf } from '../heads.ts'
 import { Mark } from '../logo.tsx'
 import { Button, CutPic, ease, Field, useRun } from '../ui.tsx'
@@ -93,10 +94,10 @@ export function TimePicker({ serviceIds, barberId, length, value, onPick }: { se
 }
 
 function Waitlist({ date, serviceIds, length, barberId }: { date: string; serviceIds: string[]; length?: number; barberId: string }) {
-  const { t, lang, date: fmt } = useI18n(), run = useRun(), [name, setName] = useState(''), [phone, setPhone] = useState(''), [done, setDone] = useState(false)
-  if (done) return <p className="empty">{t('waitlistDone', { d: fmt(date) })}</p>
+  const { t, lang, date: fmt } = useI18n(), run = useRun(), [name, setName] = useState(''), [phone, setPhone] = useState(''), [done, setDone] = useState('')
+  if (done) return <div className="stack"><p className="empty">{t('waitlistDone', { d: fmt(date) })}</p><Bell why="bellWait" wait={done} /></div>
   return (
-    <form className="panel waitlist" onSubmit={e => { e.preventDefault(); void run(async () => { await api('POST', 'waitlist', { name, phone, serviceIds, length, barberId, date, lang }); setDone(true) }) }}>
+    <form className="panel waitlist" onSubmit={e => { e.preventDefault(); void run(async () => { setDone((await api<{ id: string }>('POST', 'waitlist', { name, phone, serviceIds, length, barberId, date, lang })).id) }) }}>
       <h3>{t('dayFull')}</h3><p className="muted">{t('waitlistHint')}</p>
       <div className="grid2"><Field label={t('name')} value={name} onChange={e => setName(e.target.value)} autoComplete="name" /><Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" autoComplete="tel" dir="ltr" /></div>
       <Button type="submit" busy={run.busy}>{t('waitlistAsk')}</Button>

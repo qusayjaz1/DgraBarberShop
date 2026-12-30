@@ -73,7 +73,9 @@ The site takes no bookings before the owner PIN is set, because a new shop start
 | `CRON_SECRET` | Yes | Lets Vercel, and nobody else, start the reminder job |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | No | Sends confirmations and reminders as text messages, and answers calls with a booking link |
 
-Without Twilio nothing is sent automatically. Each message is prepared with a WhatsApp button instead.
+Without Twilio no text messages go out. Each message is prepared with a WhatsApp button instead.
+
+Notifications on phones need no account and no setting. Customers turn them on from their booking, the queue, the waitlist or a wedding request, and hear the evening before, shortly before, when they are next, and when the shop changes something. Barbers and the owner turn them on under Today and hear about online bookings, changes, cancellations and wedding requests. An iPhone takes them only after the app is added to its Home Screen, and the app shows how. The first run makes a key and keeps it in the store as `push-keys`; without it every phone has to be turned on again.
 
 Addresses: the first shop keeps `/`, `/book` and `/staff` while it is alone. With a second shop open, `/` becomes the list and every shop lives at `/s/its-name`. Old links keep working.
 

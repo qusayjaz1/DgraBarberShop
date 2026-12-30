@@ -220,3 +220,7 @@ select { appearance: none; padding-inline-end: 40px; background: var(--bg-field)
 /* Sheets on a phone have a handle to pull them down by. */
 @media (max-width: 640px) { .sheet-body > header { position: relative; touch-action: none } .sheet-body > header::before { content: ''; position: absolute; inset: -12px 0 auto; margin-inline: auto; inline-size: 44px; block-size: 5px; border-radius: 3px; background: var(--line-strong) } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important } }
+
+/* The offer to be told on this phone. */
+.bell { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 16px; border-radius: var(--control-r); background: var(--bg-soft); text-align: start } .bell > svg { flex: none; align-self: flex-start; margin-block-start: 1px } .bell .grow { flex: 1 1 200px; min-inline-size: 0 } .bell p { margin: 2px 0 0; font-size: 14px } .bell.is-on > svg { color: var(--brand) }
+.bell-how { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 6px } .bell-how svg { display: inline-block; vertical-align: -3px }

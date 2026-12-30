@@ -11,11 +11,12 @@ function localApi(): Plugin {
       const load = <T,>(p: string) => server.ssrLoadModule(p) as Promise<T>
       const { createPlatform } = await load<typeof import('./server/platform.ts')>('/server/platform.ts')
       const { MemoryStore } = await load<typeof import('./server/store.ts')>('/server/store.ts')
+      const { webPush } = await load<typeof import('./server/push.ts')>('/server/push.ts')
       const { sampleStore } = await load<typeof import('./src/demo/seed.ts')>('/src/demo/seed.ts')
       const file = process.env.DATA_FILE ?? '.data/dev.json'
       const store = new MemoryStore(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : process.env.EMPTY ? [] : await sampleStore(new Date()))
       store.onWrite = snapshot => { mkdirSync('.data', { recursive: true }); writeFileSync(file, JSON.stringify(snapshot)) }
-      const api = createPlatform({ store, sms: { on: false, send: async () => false } })
+      const api = createPlatform({ store, push: webPush(store), sms: { on: false, send: async () => false } })
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith('/api/')) return next()
         const chunks: Buffer[] = []

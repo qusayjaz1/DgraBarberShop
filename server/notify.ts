@@ -2,6 +2,7 @@ import type { Booking, Database, Lang, Message, TemplateKey } from '../shared/ty
 import { langs, say } from '../shared/lang.ts'
 import { formatDate, hhmm } from '../shared/time.ts'
 import { newId } from './db.ts'
+import { compose, customerTexts } from './push.ts'
 
 export interface Sms {
   on: boolean
@@ -32,8 +33,10 @@ export function twilio(env: Record<string, string | undefined>): Sms {
   }
 }
 
-export interface Outgoing { customerId: string; name: string; kind: Message['kind']; text: string; bookingId?: string; /** Logged for the staff, not sent. */ hold?: boolean }
-type Facts = Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items' | 'code' | 'id'>> & { name: string; lang: Lang; /** This date and every later one of a standing appointment. */ andLater?: boolean }
+export interface Outgoing { customerId: string; name: string; kind: Message['kind']; text: string; bookingId?: string; /** Logged for the staff, not sent. */ hold?: boolean
+  /** Phones that asked to be told, and what they show. One that arrives there needs no text. */
+  devices?: string[]; note?: (lang: Lang) => string; url?: string; ttl?: number; pushed?: boolean }
+type Facts = Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items' | 'code' | 'id' | 'push'>> & { name: string; lang: Lang; /** This date and every later one of a standing appointment. */ andLater?: boolean }
 const andLater: Record<Lang, string> = { en: ' and all your later dates', ar: ' وكل المواعيد بعده', he: ' וכל התורים שאחריו' }
 
 export function fill(db: Database, template: string, f: Facts, link: string) {
@@ -49,7 +52,7 @@ export function fill(db: Database, template: string, f: Facts, link: string) {
 const templates = (db: Database, lang: Lang) => db.settings[`templates${langs.find(l => l.id === lang)!.suffix}`]
 
 export function fromTemplate(db: Database, kind: TemplateKey, f: Facts & { customerId: string }, link: string): Outgoing {
-  return { customerId: f.customerId, name: f.name, kind, bookingId: f.id, text: fill(db, templates(db, f.lang)[kind] || db.settings.templates[kind], f, link) }
+  return { customerId: f.customerId, name: f.name, kind, bookingId: f.id, devices: f.push, note: lang => compose(db, customerTexts[kind as keyof typeof customerTexts][lang], f, lang), text: fill(db, templates(db, f.lang)[kind] || db.settings.templates[kind], f, link) }
 }
 
 /** Palestinian and Israeli mobiles share one calling area, so a shop with either code reaches both. */
@@ -63,7 +66,7 @@ export async function deliver(sms: Sms, out: Outgoing[], now: Date): Promise<Mes
   for (let i = 0; i < out.length; i += 5) {
     log.push(...await Promise.all(out.slice(i, i + 5).map(async m => ({
       id: newId(), to: m.customerId, name: m.name, kind: m.kind, text: m.text, createdAt: now.toISOString(),
-      status: !sms.on || m.hold ? 'notSent' as const : await sms.send('+' + m.customerId, m.text) ? 'sent' as const : 'failed' as const,
+      ...(m.pushed ? { by: 'push' as const } : {}), status: m.pushed ? 'sent' as const : !sms.on || m.hold ? 'notSent' as const : await sms.send('+' + m.customerId, m.text) ? 'sent' as const : 'failed' as const,
     }))))
   }
   return log

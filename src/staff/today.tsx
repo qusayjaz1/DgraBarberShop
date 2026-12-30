@@ -6,6 +6,8 @@ import { dayFor } from '../../shared/slots.ts'
 import { weekday } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Status } from '../customer/my.tsx'
+import { BellRow, useBell } from '../bell.tsx'
+import { remembered } from '../lib/data.tsx'
 import { tileOf } from '../heads.ts'
 import { Button, CutPic, ease, Face, Rolling, Sheet } from '../ui.tsx'
 import { AddSheet, type AddKind } from './add-sheet.tsx'
@@ -13,6 +15,8 @@ import { useAct, useStaff } from './state.tsx'
 
 export function Today() {
   const i = useI18n(), { t } = i, { s, owner } = useStaff(), [add, setAdd] = useState<AddKind | ''>('')
+  // Offered at the top until it is answered, then it waits at the foot of the page.
+  const bell = useBell('staff', {}), [later, setLater] = useState(() => !!remembered.get('bell-later')), ask = !later && (bell.state === 'off' || bell.state === 'home')
   const list = s.bookings.filter(b => b.date === s.today && b.status !== 'cancelled').sort((a, b) => a.start - b.start)
   const next = list.filter(b => b.status === 'booked'), past = list.filter(b => b.status === 'done' || b.status === 'noshow').reverse()
   const team = s.barbers.filter(b => (owner || b.id === s.session.barberId) && (b.active || list.some(x => x.barberId === b.id)))
@@ -21,12 +25,14 @@ export function Today() {
       <header className="desk-head"><h1>{i.date(s.today, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
         <div className="row"><Button onClick={() => setAdd('booking')}><CalendarPlus size={18} />{t('addBooking')}</Button><Button kind="line" onClick={() => setAdd('queue')}><UserPlus size={18} />{t('addWalkin')}</Button><Button kind="line" onClick={() => setAdd('block')}><Ban size={18} />{t('blockTime')}</Button></div></header>
       <dl className="tally"><div><dt>{t('bookedToday')}</dt><dd><Rolling value={next.length} /></dd></div><div><dt>{t('doneToday')}</dt><dd><Rolling value={past.filter(b => b.status === 'done').length} /></dd></div><div><dt>{t('takenToday')}</dt><dd className="num">{i.money(s.taken, s.settings.currency)}</dd></div></dl>
+      {ask && <BellRow bell={bell} why="bellStaff" onLater={() => { remembered.set('bell-later', '1'); setLater(true) }} />}
       <Board team={team} list={list} />
       <div className="today-cols">
         <section><h2>{t('upNext')}</h2>{next.length ? <ul className="rows">{next.slice(0, 8).map(b => <Row key={b.id} b={b} />)}</ul> : <p className="empty">{t('noBookings')}</p>}
           {past.length > 0 && <><h2 className="later">{t('earlier')}</h2><ul className="rows">{past.map(b => <Row key={b.id} b={b} />)}</ul></>}</section>
         <section className="first-s"><h2>{t('queue')}</h2>{s.queue.length ? <ul className="rows">{s.queue.map(e => <Waiting key={e.id} e={e} />)}</ul> : <p className="empty">{t('queueEmpty')}</p>}</section>
       </div>
+      {!ask && <BellRow bell={bell} why="bellStaff" />}
       {add && <AddSheet kind={add} onClose={() => setAdd('')} />}
     </>
   )

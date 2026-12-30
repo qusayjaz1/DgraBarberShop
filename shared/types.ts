@@ -62,6 +62,8 @@ export interface Booking {
   payment: Payment | null; cut: Cut | null
   /** Shared by people who came together, and by the dates of one standing appointment. */
   group?: string; series?: string
+  /** Phones that asked to be told about this booking, and whether the evening before was. */
+  push?: string[]; eve?: boolean
   /** The wedding request this came from, and money paid ahead for it. */
   wedding?: string; /** The trial cut that goes with that wedding. */ trialOf?: string; deposit?: { amount: number; method: PayMethod; date: string }
 }
@@ -71,10 +73,11 @@ export interface AffectedBooking { id: string; name: string; date: string; start
 export interface QueueEntry {
   id: string; code: string; name: string; phone: string; lang: Lang; serviceIds: string[]; barberId: string
   date: string; joinedAt: string; status: 'waiting' | 'called' | 'served' | 'left'
+  push?: string[]; /** Knows they are first in line. */ nextTold?: boolean
 }
 export interface WaitEntry {
   id: string; name: string; phone: string; lang: Lang; serviceIds: string[]; /** Minutes in one stretch, when a group needs more than the services add up to. */ length?: number; barberId: string; date: string
-  createdAt: string; status: 'waiting' | 'notified'
+  createdAt: string; status: 'waiting' | 'notified'; push?: string[]
 }
 export interface Customer {
   id: string; name: string; phone: string; note: string; visits: number; noShows: number; spent: number
@@ -85,8 +88,8 @@ export interface Review {
   createdAt: string; status: 'pending' | 'shown' | 'hidden'
 }
 export interface Message {
-  id: string; to: string; name: string; kind: TemplateKey | 'manual'; text: string; createdAt: string
-  status: 'sent' | 'failed' | 'notSent'
+  id: string; to: string; name: string; kind: TemplateKey | 'manual' | 'tomorrow' | 'next'; text: string; createdAt: string
+  status: 'sent' | 'failed' | 'notSent'; /** It went as a notification, not as a text. */ by?: 'push'
 }
 export interface Product extends Named { price: number; cost: number; stock: number; lowAt: number; photo: string; active: boolean }
 export interface SoldItem extends Named { price: number; cost: number; qty: number }
@@ -105,9 +108,9 @@ export interface Offer { price: number; deposit: number; start: number; end: num
 export interface Wedding {
   id: string; code: string; name: string; phone: string; lang: Lang; packageId: string; pack: Named; estimate: number; minutes: number
   barberId: string; date: string; /** When the groom has to be ready. */ ready: number; place: 'shop' | 'away'; address: string; people: number; trial: boolean; note: string
-  status: 'new' | 'offered' | 'accepted' | 'declined' | 'cancelled'; offer: Offer | null; createdAt: string
+  status: 'new' | 'offered' | 'accepted' | 'declined' | 'cancelled'; offer: Offer | null; createdAt: string; push?: string[]
 }
-export type WeddingView = Omit<Wedding, 'id' | 'phone' | 'lang'>
+export type WeddingView = Omit<Wedding, 'id' | 'phone' | 'lang' | 'push'>
 
 export interface Database {
   version: 5
@@ -116,6 +119,8 @@ export interface Database {
   queue: QueueEntry[]; waitlist: WaitEntry[]; customers: Customer[]; reviews: Review[]; messages: Message[]; photos: Photo[]
   styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]
   packages: Package[]; weddings: Wedding[]
+  /** Phones of the staff that take notifications. `v` is the PIN they signed in with, so a new PIN ends them. */
+  staffPush?: { id: string; who: string; v: number }[]
 }
 
 export interface QueueSummary { open: boolean; waiting: number; minutes: number }

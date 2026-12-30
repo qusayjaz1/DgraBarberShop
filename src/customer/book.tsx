@@ -3,6 +3,7 @@ import { ArrowLeft, CalendarPlus, Check, Download, UserPlus, X } from 'lucide-re
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CustomerBooking, FadeHeight } from '../../shared/types.ts'
 import { hhmm } from '../../shared/time.ts'
+import { Bell } from '../bell.tsx'
 import { canFade, tileOf } from '../heads.ts'
 import { api } from '../lib/api.ts'
 import { useInnerSwipe } from '../lib/drag.ts'
@@ -111,7 +112,8 @@ function Booked({ data, heading }: { data: CustomerBooking; heading: React.RefOb
     <div className="wrap booked">
       <div><h1 ref={heading} tabIndex={-1}>{t('booked')}</h1><p className="lead">{t('bookedText')}</p>
         {data.party.length > 1 && <Party data={data} />}
-        <div className="row"><Button onClick={() => go('my', { code: b.code, phone: b.phone })}>{t('seeBooking')}</Button><a className="btn btn-line" href={cal.google} target="_blank" rel="noreferrer"><CalendarPlus size={18} />{t('googleCal')}</a>{!__DEMO__ && <a className="btn btn-line" href={cal.ics} download="booking.ics"><Download size={18} />{t('icsCal')}</a>}</div></div>
+        <div className="row"><Button onClick={() => go('my', { code: b.code, phone: b.phone })}>{t('seeBooking')}</Button><a className="btn btn-line" href={cal.google} target="_blank" rel="noreferrer"><CalendarPlus size={18} />{t('googleCal')}</a>{!__DEMO__ && <a className="btn btn-line" href={cal.ics} download="booking.ics"><Download size={18} />{t('icsCal')}</a>}</div>
+        <Bell why="bellBooking" code={b.code} tickets={[{ code: b.code, phone: b.phone }]} /></div>
       <TicketCard fresh {...visit} people={data.party.filter(p => p.code !== b.code).map(p => p.name)} barber={barber} footer={<p className="muted">{t('payAtShop')}</p>} />
     </div>
   )

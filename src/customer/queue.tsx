@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { QueuePlace } from '../../shared/types.ts'
+import { BellRow, useBell } from '../bell.tsx'
 import { api } from '../lib/api.ts'
 import { remembered, usePoll, useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
@@ -30,7 +31,7 @@ function Join({ onJoined }: { onJoined: (code: string) => void }) {
 }
 
 function Place({ code, onGone }: { code: string; onGone: () => void }) {
-  const { t } = useI18n(), run = useRun(), { data: p, error } = usePoll(() => api<QueuePlace>('GET', 'queue/' + code), 10_000, [code])
+  const { t } = useI18n(), run = useRun(), bell = useBell('customer', { queue: code }), { data: p, error } = usePoll(() => api<QueuePlace>('GET', 'queue/' + code), 10_000, [code])
   if (error?.message === 'notFound') { queueMicrotask(onGone); return null }
   if (!p) return <div className="wrap narrow page"><p className="empty">{t('loading')}</p></div>
   const waiting = p.status === 'waiting', over = p.status === 'served' || p.status === 'left'
@@ -38,6 +39,8 @@ function Place({ code, onGone }: { code: string; onGone: () => void }) {
     <div className={`place ${p.status === 'called' ? 'called' : ''}`}><div className="wrap" aria-live="polite">
       {waiting && p.ahead > 0 ? <><strong className="place-number"><Rolling value={p.ahead} /></strong><h1>{t('yourPlace')}</h1></> : <h1 className="place-word">{t(waiting ? 'youNext' : p.status === 'called' ? 'calledYou' : p.status === 'served' ? 'seated' : 'leftQueue')}</h1>}
       {waiting && <p className="lead">{t('about', { n: p.minutes })}</p>}{!over && <p>{t('keepOpen')}</p>}
+      {/* Someone in line has no time to move an app to their Home Screen. */}
+      {waiting && bell.state !== 'home' && <BellRow bell={bell} why="bellQueue" />}
       <div className="row">{over ? <Button onClick={onGone}>{t('rejoin')}</Button> : <Button busy={run.busy} onClick={() => run(async () => { await api('POST', `queue/${code}/leave`); onGone() })}>{t('leave')}</Button>}</div>
     </div></div>
   )
