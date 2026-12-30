@@ -17,4 +17,6 @@ export const counts: Partial<Record<Word, Record<Lang, Partial<Record<Intl.LDMLP
   offerClash: { en: { one: '1 booking is already in this time. Move it first, or the groom cannot say yes.' }, ar: { one: 'حجز واحد في هذا الوقت. انقله أولاً وإلا لن يتمكن العريس من الموافقة.', two: 'حجزان في هذا الوقت. انقلهما أولاً وإلا لن يتمكن العريس من الموافقة.', many: '{n} حجزاً في هذا الوقت. انقلها أولاً وإلا لن يتمكن العريس من الموافقة.', other: '{n} حجز في هذا الوقت. انقلها أولاً وإلا لن يتمكن العريس من الموافقة.' }, he: { one: 'תור אחד כבר בזמן הזה. צריך להזיז אותו קודם, אחרת החתן לא יוכל לאשר.' } },
   trialFree: { en: { one: 'The first day is free.' }, ar: { one: 'اليوم الأول مجاني.', two: 'أول يومين مجانيان.', few: 'أول {n} أيام مجانية.', many: 'أول {n} يوماً مجانية.', other: 'أول {n} يوم مجانية.' }, he: { one: 'היום הראשון בחינם.' } },
   reviewsCount: { en: { one: '{a} out of 5 from 1 visit' }, ar: { one: '{a} من 5 من زيارة واحدة', two: '{a} من 5 من زيارتين', many: '{a} من 5 من {n} زيارة', other: '{a} من 5 من {n} زيارة' }, he: { one: '{a} מתוך 5 מביקור אחד' } },
+  packLine: { en: {}, ar: { two: 'زيارتان بـ {p}', many: '{n} زيارة بـ {p}', other: '{n} زيارة بـ {p}' }, he: {} },
+  passLeft: { en: { one: '1 of {m} visits left' }, ar: {}, he: { one: 'נשאר ביקור אחד מתוך {m}' } },
 }

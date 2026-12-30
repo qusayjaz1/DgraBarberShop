@@ -2,10 +2,11 @@ import { ArrowRightLeft, CalendarX2, ChevronLeft, ChevronRight, Coffee, Pause, P
 import { useState } from 'react'
 import type { AffectedBooking, DateHours, DayHours, StaffBarber } from '../../shared/types.ts'
 import { dayFor } from '../../shared/slots.ts'
+import { spread } from '../../shared/special.ts'
 import { addDays, hhmm, minutes, weekday } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { handoff } from '../lib/router.ts'
-import { Button, Select, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
+import { Button, Field, Segments, Select, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
 import { AddSheet } from './add-sheet.tsx'
 import { useAct, useStaff } from './state.tsx'
 
@@ -97,12 +98,19 @@ function Month({ b, onSave, busy }: { b: StaffBarber | null; onSave: (dates: Dat
           <button key={d} type="button" disabled={d < s.today} className={`${isOff ? 'off' : ''} ${own ? 'own' : ''} ${d === s.today ? 'is-today' : ''}`} onClick={() => setDay(d)} aria-label={`${i.date(d)}${t('comma')}${isOff ? t('dayOff') : `${hhmm(h!.start)}–${hhmm(h!.end)}`}${n ? t('comma') + t('nBookings', { n }) : ''}`}>
             <b className="num">{Number(d.slice(8))}</b>{n > 0 ? <em className="num">{n}</em> : <small className="num">{isOff ? t('offShort') : own ? hhmm(h!.start) : d.endsWith('-01') ? i.date(d, { month: 'short' }) : ''}</small>}</button>
         ) })}</div>
-      {day && <DaySheet key={day} day={day} now={dates.find(x => x.date === day)} usual={open(day)} busy={busy} onClose={() => setDay('')} onSave={async v => { if (await onSave([...dates.filter(x => x.date !== day), ...(v ? [v] : [])])) setDay('') }} />}
+      {day && <DaySheet key={day} day={day} b={b} now={dates.find(x => x.date === day)} usual={open(day)} busy={busy} onClose={() => setDay('')} onSave={async (hours, to, only) => { if (await onSave(spread(dates, b ? b.hours : s.settings.hours, day, to, hours, only))) setDay('') }} />}
     </section>
   )
 }
-function DaySheet({ day, now, usual, busy, onClose, onSave }: { day: string; now?: DateHours; usual: { start: number; end: number; rest: DayHours['rest'] | null } | null; busy: boolean; onClose: () => void; onSave: (v: DateHours | null) => void }) {
-  const i = useI18n(), { t } = i, [mode, setMode] = useState<'usual' | 'off' | 'times'>(now ? now.closed ? 'off' : 'times' : 'usual'), [h, setH] = useState<DayHours>(now && !now.closed ? now : { open: usual?.start ?? 600, close: usual?.end ?? 1080, closed: false, rest: usual?.rest ?? null })
+function DaySheet({ day, b, now, usual, busy, onClose, onSave }: { day: string; /** Nobody for the whole shop. */ b: StaffBarber | null; now?: DateHours; usual: { start: number; end: number; rest: DayHours['rest'] | null } | null; busy: boolean; onClose: () => void; onSave: (hours: DayHours | 'usual', to: string, only?: DateHours['only']) => void }) {
+  const i = useI18n(), { t } = i, { s } = useStaff(), [to, setTo] = useState(day), [only, setOnly] = useState<'both' | 'bookings' | 'queue'>(now?.only ?? 'both'), last = to > day ? to : day
+  const [mode, setMode] = useState<'usual' | 'off' | 'times'>(now ? now.closed ? 'off' : 'times' : 'usual'), [h, setH] = useState<DayHours>(now && !now.closed ? now : { open: usual?.start ?? 600, close: usual?.end ?? 1080, closed: false, rest: usual?.rest ?? null })
   const option = (k: typeof mode, label: string, hint?: string) => <button type="button" className="choice" aria-pressed={mode === k} onClick={() => setMode(k)}><span className="grow"><b>{label}</b>{hint && <small className="muted">{hint}</small>}</span></button>
-  return <Sheet title={i.date(day)} onClose={onClose}><div className="choices">{option('usual', t('usualDay'), t('usualDayHint'))}{option('off', t('dayOff'), t('dayOffHint'))}{option('times', t('otherTimes'), t('otherTimesHint'))}</div>{mode === 'times' && <DayTimes h={h} name={i.date(day, { weekday: 'long' })} onChange={v => setH({ ...h, ...v })} />}<div className="row end"><Button busy={busy} onClick={() => onSave(mode === 'usual' ? null : mode === 'off' ? { date: day, open: 0, close: 0, closed: true, rest: null } : { ...h, date: day, closed: false })}>{t('save')}</Button></div></Sheet>
+  // A day that is closed every week has nobody to be for.
+  const forWhom = !b && mode !== 'off' && (mode === 'times' || last > day || !s.settings.hours[weekday(day)].closed), stay = b || mode !== 'times' ? [] : s.barbers.filter(x => x.active && (x.hours || x.dates.some(d => d.date >= day && d.date <= last)))
+  return <Sheet title={i.date(day)} onClose={onClose}><div className="choices">{option('usual', t('usualDay'), t('usualDayHint'))}{option('off', t('dayOff'), t('dayOffHint'))}{option('times', t('otherTimes'), t('otherTimesHint'))}</div>{mode === 'times' && <DayTimes h={h} name={i.date(day, { weekday: 'long' })} onChange={v => setH({ ...h, ...v })} />}
+    {forWhom && <div className="stack who-for"><Segments label={t('whoFor')} value={only} onChange={setOnly} options={[{ value: 'both', label: t('forBoth') }, { value: 'bookings', label: t('bookOnly') }, { value: 'queue', label: t('walkOnly') }]} />{only !== 'both' && <p className="muted">{t(only === 'queue' ? 'walkOnlyHint' : 'bookOnlyHint')}</p>}</div>}
+    {stay.length > 0 && <p className="notice">{t('ownStay', { n: stay.map(x => i.of(x)).join(t('comma')) })}</p>}
+    <Field label={t('lastDay')} type="date" min={day} max={addDays(day, 59)} value={last} onChange={e => setTo(e.target.value)} hint={t('lastDayHint')} />
+    <div className="row end"><Button busy={busy} onClick={() => onSave(mode === 'usual' ? 'usual' : mode === 'off' ? { open: 0, close: 0, closed: true, rest: null } : { open: h.open, close: h.close, closed: false, rest: h.rest }, last, forWhom && only !== 'both' ? only : undefined)}>{t('save')}</Button></div></Sheet>
 }

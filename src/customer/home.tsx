@@ -1,18 +1,19 @@
 import { motion } from 'motion/react'
 import { useState } from 'react'
 import { ArrowRight, AtSign, MapPin, Phone, Star } from 'lucide-react'
+import { comingUp } from '../../shared/special.ts'
 import { addDays, hhmm, weekday } from '../../shared/time.ts'
 import { useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
 import { go } from '../lib/router.ts'
 import { Button, CutPic, Link, ProductPic, Rolling } from '../ui.tsx'
 import { tileOf } from '../heads.ts'
-import { useDayName } from './parts.tsx'
+import { useDayName, useRange } from './parts.tsx'
 
 export const Stars = ({ n }: { n: number }) => { const { t } = useI18n(); return <span className="stars" role="img" aria-label={t('star', { n })}>{[1, 2, 3, 4, 5].map(i => <Star key={i} size={15} className={i <= n ? 'on' : ''} />)}</span> }
 
 export function Home() {
-  const i = useI18n(), { t } = i, { config: c } = useShop(), s = c.settings, dayName = useDayName()
+  const i = useI18n(), { t } = i, { config: c } = useShop(), s = c.settings, dayName = useDayName(), range = useRange(), special = comingUp(s.dates, c.today), packs = c.services.filter(x => x.pack), short = (d: string) => dayName(d, { weekday: 'short', day: 'numeric', month: 'short' })
   const dayOn = (d: string) => s.dates.find(x => x.date === d) ?? s.hours[weekday(d)], today = dayOn(c.today), open = !today.closed && c.now >= today.open && c.now < today.close, order = Array.from({ length: 7 }, (_, k) => addDays(c.today, k))
   const dayOf = (d: string) => i.date(d, { weekday: 'long' })
   const next = Object.values(c.nextFree).filter(x => x !== null).sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)[0]
@@ -28,9 +29,13 @@ export function Home() {
         {c.styles.length > 0 && <Stage />}
       </section>
 
+      {special.length > 0 && <section className="band special"><div className="wrap split"><h2>{t('specialDays')}</h2>
+        <ul>{special.map(d => <li key={d.from}><b>{short(d.from)}{d.to !== d.from && ` – ${short(d.to)}`}</b><span className="num">{d.closed ? t('closed') : <bdi dir="ltr">{hhmm(d.open)}–{hhmm(d.close)}</bdi>}</span>{d.only && <span className="status">{t(d.only === 'queue' ? 'walkOnly' : 'bookOnly')}</span>}</li>)}</ul></div></section>}
+
       <section className="band prices"><div className="wrap split">
-        <div><h2>{t('services')}</h2>{s.loyaltyEvery > 0 && <div className="card-line"><StampRow every={s.loyaltyEvery} stamps={s.loyaltyEvery} /><p>{t('loyaltyLine', { n: s.loyaltyEvery })}</p></div>}</div>
-        <ul className="price-list">{c.services.map(x => <li key={x.id}><button type="button" onClick={() => go('book', { serviceId: x.id })}><span className="price-name">{i.of(x)}</span><span className="muted num">{t('min', { n: x.duration })}</span><strong className="num">{i.money(x.price, s.currency)}</strong><ArrowRight size={18} className="flip" /></button></li>)}</ul>
+        <div><h2>{t('services')}</h2>{s.loyaltyEvery > 0 && <div className="card-line"><StampRow every={s.loyaltyEvery} stamps={s.loyaltyEvery} /><p>{t('loyaltyLine', { n: s.loyaltyEvery })}</p></div>}
+          {packs.length > 0 && <div className="packs"><h3>{t('prepaid')}</h3><ul>{packs.map(x => <li key={x.id}><span>{i.of(x)}</span><b className="num">{t('packLine', { n: x.pack!.visits, p: i.money(x.pack!.price, s.currency) })}</b></li>)}</ul><p className="muted">{t('packWhere')}</p></div>}</div>
+        <ul className="price-list">{c.services.map(x => <li key={x.id}><button type="button" onClick={() => go('book', { serviceId: x.id })}><span className="price-name">{i.of(x)}</span><span className="muted num">{range(x).time}</span><strong className="num">{range(x).price}</strong><ArrowRight size={18} className="flip" /></button></li>)}</ul>
       </div></section>
 
       {c.queue.open && <section className="line-now"><div className="wrap split">
@@ -80,13 +85,13 @@ export function Home() {
 
 /** The poster in the barber's mirror: point at a number and that head takes the stage. */
 function Stage() {
-  const i = useI18n(), { t } = i, { config: c } = useShop(), wall = c.styles.slice(0, 12), [at, setAt] = useState(0), cut = wall[at] ?? wall[0], service = c.services.find(v => v.id === cut.serviceId)
+  const i = useI18n(), { t } = i, { config: c } = useShop(), wall = c.styles.slice(0, 12), [at, setAt] = useState(0), cut = wall[at] ?? wall[0], range = useRange(), service = c.services.find(v => v.id === cut.serviceId)
   return (
     <div className="panes">
       <div className="stage" style={{ background: tileOf(cut.art) }}>
         <motion.div key={cut.id} className="stage-pic" initial={{ y: 26, scale: .94 }} animate={{ y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}><CutPic cut={cut} big /></motion.div>
         <b className="stage-no num" aria-hidden="true">{at + 1}</b>
-        <div className="stage-say"><p><strong>{i.of(cut)}</strong>{service && <span className="num">{i.money(service.price, c.settings.currency)}{t('comma')}{t('min', { n: service.duration })}</span>}</p><Button onClick={() => go('book', { styleId: cut.id })}>{t('bookThis')}</Button></div>
+        <div className="stage-say"><p><strong>{i.of(cut)}</strong>{service && <span className="num">{range(service).price}{t('comma')}{range(service).time}</span>}</p><Button onClick={() => go('book', { styleId: cut.id })}>{t('bookThis')}</Button></div>
       </div>
       <div className="rail">{wall.map((x, k) => <button key={x.id} type="button" className="tile" aria-pressed={x === cut} aria-label={`${k + 1} ${i.of(x)}`} style={{ background: tileOf(x.art), '--k': k } as React.CSSProperties} onClick={() => setAt(k)}><b className="tile-no num">{k + 1}</b><CutPic cut={x} /></button>)}</div>
     </div>

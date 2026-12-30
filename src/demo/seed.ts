@@ -130,6 +130,13 @@ export async function sampleDatabase(now: Date, midday = false, p: Profile = mai
   for (let back = 60; back >= 0; back -= 4) db.expenses.push({ id: newId(), date: addDays(today, -back), amount: [180, 95, 240, 60][back / 4 % 4], label: ['Blades and foils', 'Towels', 'Clipper service', 'Coffee'][back / 4 % 4] })
   db.expenses.push({ id: newId(), date: addDays(today, -21), amount: 3200, label: 'Rent' })
   for (const [n, name, amount, left] of [[12, 'Rami', 150, 70], [5, 'Noam', 100, 100], [1, 'Hadi', 200, 200]] as const) db.giftCards.push({ id: newId(), code: randomCode(8), amount, balance: left, name, method: 'cash', date: addDays(today, -n), createdAt: addDays(today, -n) + 'T12:00:00Z' })
+  // Ahmad asks more for a fade and takes longer; fades are also sold five at a time; and two busy days are coming, the second for walk-ins.
+  if (!p.team.length) {
+    const fade = db.services[1], five = { visits: 5, price: fade.price * 4 }
+    fade.pack = five; db.barbers[0].own = { [fade.id]: { price: fade.price + 20, duration: 60 } }
+    db.giftCards.push({ id: newId(), code: randomCode(8), amount: five.price, balance: five.price * 3 / 5, name: db.customers[0].name, customerId: db.customers[0].id, method: 'cash', date: addDays(today, -40), createdAt: addDays(today, -40) + 'T12:00:00Z', pass: { serviceId: fade.id, name: fade.name, nameAr: fade.nameAr, nameHe: fade.nameHe, visits: 5, left: 3 } })
+    s.dates = [3, 4].map(n => ({ date: addDays(today, n), open: 480, close: 1380, closed: false, rest: null, ...(n === 4 && { only: 'queue' as const }) }))
+  }
   // Three weddings: one to answer, one with a price sent, one booked.
   const groom = (n: number, ahead: number, over: Partial<Wedding>): Wedding => { const c = db.customers[n], x = packs[over.people && over.people > 1 ? 1 : 0]; return { id: newId(), code: randomCode(), name: c.name, phone: c.phone, lang: 'en', packageId: x.id, pack: { id: x.id, name: x.name, nameAr: x.nameAr, nameHe: x.nameHe }, estimate: x.price, minutes: x.minutes, barberId: 'any', date: addDays(today, ahead), ready: 960, place: 'shop', address: '', people: 1, trial: false, note: '', status: 'new', offer: null, createdAt: now.toISOString(), ...over } }
   const booked = groom(20, 16, { status: 'accepted', people: 5, offer: { price: 750, deposit: 200, start: 780, end: 930, barberIds: ['b1', 'b3'], note: '', trial: null } })

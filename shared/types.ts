@@ -2,7 +2,8 @@
 export type Lang = 'en' | 'ar' | 'he'
 export interface DayHours { open: number; close: number; closed: boolean; /** A break inside the day, every week. Customers are never offered it. */ rest?: { start: number; end: number } | null }
 /** One date that does not follow the week: off, open at other hours, or open on a day that is normally closed. */
-export interface DateHours extends DayHours { date: string }
+/** `only` is the shop's: bookings and no line, or the line and no bookings online. */
+export interface DateHours extends DayHours { date: string; only?: 'bookings' | 'queue' }
 
 export interface Settings {
   shopName: string; shopNameAr: string; shopNameHe: string
@@ -32,7 +33,7 @@ export type TemplateKey = 'confirm' | 'reminder' | 'cancelled' | 'moved' | 'wait
 
 /** Texts the owner writes. An empty Arabic or Hebrew one shows the English. */
 export interface Named { id: string; name: string; nameAr: string; nameHe: string }
-export interface Service extends Named { duration: number; price: number; active: boolean }
+export interface Service extends Named { duration: number; price: number; active: boolean; /** Visits sold together at the desk, on one card. */ pack?: { visits: number; price: number } }
 
 /** One picture on the haircut wall. `art` names a drawing the app ships with; `photo` replaces it. */
 export interface Style extends Named { art: string; photo: string; serviceId: string; active: boolean }
@@ -42,6 +43,8 @@ export interface Cut extends Named { art: string; photo: string; fade: FadeHeigh
 export interface Barber extends Named {
   specialty: string; specialtyAr: string; specialtyHe: string; photo: string; active: boolean
   commission: number; hours: DayHours[] | null; serviceIds: string[] | null
+  /** What this barber asks and needs for a service, where it is not what the shop's list says. */
+  own?: Record<string, { price?: number; duration?: number }>
   bio: string; bioAr: string; bioHe: string
   dates: DateHours[]
   /** For people who work every other week: this week's hours take over in the week of `otherFrom` and every second week after. */
@@ -60,7 +63,7 @@ export type BookingStatus = 'booked' | 'inChair' | 'done' | 'noshow' | 'cancelle
 export type PayMethod = 'cash' | 'card' | 'transfer'
 export interface BookedItem extends Named { price: number; duration: number }
 /** `stamps` is what a free cut cost, so undoing it gives back exactly that. */
-export interface Payment { amount: number; tip: number; method: PayMethod; free: boolean; stamps?: number; /** The part of `amount` that came off a gift card. */ gift?: { code: string; amount: number } }
+export interface Payment { amount: number; tip: number; method: PayMethod; free: boolean; stamps?: number; /** The part of `amount` that came off a gift card. */ gift?: { code: string; amount: number; /** One visit off a prepaid card. */ visit?: boolean } }
 
 export interface Booking {
   id: string; code: string; customerId: string; name: string; phone: string; lang: Lang
@@ -98,7 +101,7 @@ export interface QueueEntry {
   push?: string[]; /** Knows they are first in line. */ nextTold?: boolean
 }
 export interface WaitEntry {
-  id: string; name: string; phone: string; lang: Lang; serviceIds: string[]; /** Minutes in one stretch, when a group needs more than the services add up to. */ length?: number; barberId: string; date: string
+  id: string; name: string; phone: string; lang: Lang; serviceIds: string[]; /** Minutes in one stretch, when a group needs more than the services add up to. */ length?: number; /** One service for each person, so the time can follow the barber. */ each?: string[]; barberId: string; date: string
   createdAt: string; status: 'waiting' | 'notified'; push?: string[]
 }
 export interface Customer {
@@ -117,7 +120,13 @@ export interface Message {
 export interface Product extends Named { price: number; cost: number; stock: number; lowAt: number; photo: string; active: boolean }
 export interface SoldItem extends Named { price: number; cost: number; qty: number }
 export interface Sale { id: string; date: string; createdAt: string; items: SoldItem[]; amount: number; method: PayMethod; barberId: string; bookingId: string }
-export interface GiftCard { id: string; code: string; amount: number; balance: number; name: string; method: PayMethod; date: string; createdAt: string; /** Who sold it. Empty for the owner. */ barberId?: string }
+export interface GiftCard { id: string; code: string; amount: number; balance: number; name: string; method: PayMethod; date: string; createdAt: string; /** Who sold it. Empty for the owner. */ barberId?: string
+  /** A prepaid card: so many visits for one service, with no last date. `balance` is what the visits left are worth. */
+  pass?: Omit<Named, 'id'> & { serviceId: string; visits: number; left: number }; /** Whose it is, when a phone number was given. */ customerId?: string
+  /** What was given back in money, on the day it happened. */
+  refunds?: { date: string; amount: number; method: PayMethod }[] }
+/** What the desk needs to use a client's prepaid card. */
+export interface PassHint { code: string; customerId: string; serviceId: string; visits: number; left: number }
 export interface Expense { id: string; date: string; amount: number; label: string }
 export interface Photo { id: string; image: string; barberId: string; createdAt: string }
 
@@ -166,7 +175,7 @@ export interface PublicConfig {
   ratings: Record<string, { average: number; count: number }>
 }
 export interface Slot { start: number; barberIds: string[] }
-export interface DayInfo { date: string; state: 'open' | 'few' | 'full' | 'closed' }
+export interface DayInfo { date: string; state: 'open' | 'few' | 'full' | 'closed' | /** Walk-ins only. */ 'queue' }
 export interface Loyalty { every: number; stamps: number; free: boolean }
 export interface CustomerBooking {
   booking: Pick<Booking, 'code' | 'name' | 'phone' | 'items' | 'barberId' | 'date' | 'start' | 'end' | 'price' | 'status' | 'note' | 'reviewed' | 'cut'>
@@ -187,7 +196,7 @@ export interface StaffState {
   session: Session; settings: Settings; services: Service[]; barbers: StaffBarber[]
   bookings: Booking[]; blocks: Block[]; queue: QueueEntry[]; waitlist: WaitEntry[]; customers: Customer[]
   reviews: Review[]; messages: Message[]; photos: Photo[]
-  styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]; /** Money that came in today, by whatever way. */ taken: number; today: string; now: number; smsOn: boolean
+  styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; passes: PassHint[]; expenses: Expense[]; /** Money that came in today, by whatever way. */ taken: number; today: string; now: number; smsOn: boolean
   packages: Package[]; weddings: Wedding[]; live: boolean; plan: OwnerPlan | null
   /** Owner only, and nothing once everything is filled in. */
   guide: Guide | null

@@ -31,6 +31,9 @@ export function buildReport(all: Booking[], barbers: Pick<Barber, 'id' | 'commis
   }).sort((a, b) => b.revenue - a.revenue)
   for (const { payment: p, deposit: d } of done) byMethod[p!.method] += p!.amount - (p!.gift?.amount ?? 0) - (d?.amount ?? 0) + p!.tip
   for (const x of [...sales, ...cards]) byMethod[x.method] += x.amount
+  // Money given back for a card leaves the till on the day it is given back.
+  const back = within(counter.giftCards.flatMap(g => g.refunds ?? []))
+  for (const x of back) byMethod[x.method] -= x.amount
   // A deposit is money in the till on the day it is paid. It becomes income with the visit, or when the visit never happens and the shop keeps it.
   for (const { deposit: d } of all) if (d && d.date >= from && d.date <= to) byMethod[d.method] += d.amount
   const deposits = inRange.filter(b => b.status === 'cancelled' || b.status === 'noshow').reduce((n, b) => n + (b.deposit?.amount ?? 0), 0)
@@ -46,7 +49,7 @@ export function buildReport(all: Booking[], barbers: Pick<Barber, 'id' | 'commis
     byService: [...services.values()].map(s => ({ ...s, revenue: Math.round(s.revenue) })).sort((a, b) => b.revenue - a.revenue),
     heat, previousRevenue: sum(all.filter(b => b.date >= before && b.date < from && b.status === 'done' && b.payment), 'amount'),
     byVia: Object.fromEntries([...vias, 'other' as const].map(v => [v, owner ? inRange.filter(b => b.source === 'online' && b.status !== 'cancelled' && (b.via ?? 'other') === v).length : 0])) as Report['byVia'],
-    byMethod, products, productCost, deposits, giftSold: total(cards), giftUsed: done.reduce((n, b) => n + (b.payment!.gift?.amount ?? 0), 0), expenses,
+    byMethod, products, productCost, deposits, giftSold: total(cards) - total(back), giftUsed: done.reduce((n, b) => n + (b.payment!.gift?.amount ?? 0), 0), expenses,
     kept: owner ? Math.round(revenue + deposits + products - productCost - byBarber.reduce((n, b) => n + b.commission, 0) - expenses) : 0,
   }
 }

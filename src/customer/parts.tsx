@@ -1,7 +1,8 @@
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
-import type { BookedItem, Cut, DayInfo, Slot } from '../../shared/types.ts'
+import type { BookedItem, Cut, DayInfo, PublicBarber, Service, Slot } from '../../shared/types.ts'
+import { priceRange } from '../../shared/prices.ts'
 import { addDays } from '../../shared/time.ts'
 import { api } from '../lib/api.ts'
 import { useShop } from '../lib/data.tsx'
@@ -16,9 +17,15 @@ export const useDayName = () => {
   return (d: string, opts?: Intl.DateTimeFormatOptions) => d === config.today ? t('today') : d === addDays(config.today, 1) ? t('tomorrow') : date(d, opts)
 }
 
+/** What a service costs and takes across a team: one price, or the lowest with "from". */
+export const useRange = () => {
+  const i = useI18n(), { config: c } = useShop()
+  return (s: Service, team: PublicBarber[] = c.barbers) => { const r = priceRange(s, team), n = i.money(r.price, c.settings.currency); return { price: r.most > r.price ? i.t('fromPrice', { n }) : n, time: r.longest > r.duration ? i.t('minRange', { a: r.duration, b: r.longest }) : i.t('min', { n: r.duration }) } }
+}
+
 /** The tile you pointed at, taken off the wall. It fills in while you choose and carries the code once you are booked. */
-export function TicketCard({ items, cut, people = [], barber, date, start, end, price, code, name, footer, fresh }: {
-  items: Pick<BookedItem, 'name' | 'nameAr' | 'nameHe' | 'price' | 'id'>[]; cut?: Pick<Cut, 'art' | 'photo' | 'fade' | 'name' | 'nameAr' | 'nameHe' | 'id'> | null; people?: string[]; barber?: string; date?: string; start?: number; end?: number; price: number; code?: string; name?: string; footer?: ReactNode; fresh?: boolean
+export function TicketCard({ items, cut, people = [], barber, date, start, end, price, from, code, name, footer, fresh }: {
+  items: Pick<BookedItem, 'name' | 'nameAr' | 'nameHe' | 'price' | 'id'>[]; cut?: Pick<Cut, 'art' | 'photo' | 'fade' | 'name' | 'nameAr' | 'nameHe' | 'id'> | null; people?: string[]; barber?: string; date?: string; start?: number; end?: number; price: number; /** Someone else may ask more, and nobody is picked yet. */ from?: boolean; code?: string; name?: string; footer?: ReactNode; fresh?: boolean
 }) {
   const i = useI18n(), { config } = useShop(), money = (n: number) => i.money(n, config.settings.currency), no = cut ? config.styles.findIndex(x => x.id === cut.id) + 1 : 0
   return (
@@ -35,7 +42,7 @@ export function TicketCard({ items, cut, people = [], barber, date, start, end, 
             {name && <div><dt>{i.t('name')}</dt><dd><bdi>{name}</bdi></dd></div>}
             {people.length > 0 && <div><dt>{i.t('people')}</dt><dd>{people.map((p, k) => <span key={k}>{k > 0 && i.t('comma')}<bdi>{p}</bdi></span>)}</dd></div>}
           </dl>
-          <div className="ticket-total"><span>{i.t('total')}</span><strong className="num">{money(price)}</strong></div>
+          <div className="ticket-total"><span>{i.t('total')}</span><strong className="num">{from ? i.t('fromPrice', { n: money(price) }) : money(price)}</strong></div>
           {code && <div className="ticket-code"><span>{i.t('code')}</span><strong dir="ltr">{code}</strong></div>}
         </>}
         {footer}
@@ -44,10 +51,12 @@ export function TicketCard({ items, cut, people = [], barber, date, start, end, 
   )
 }
 
-export function TimePicker({ serviceIds, barberId, length, value, onPick }: { serviceIds: string[]; barberId: string; length?: number; value: { date: string; start: number | null }; onPick: (v: { date: string; start: number | null }) => void }) {
+/** `who` is everyone free at that time, for a customer who takes anyone. */
+export interface Picked { date: string; start: number | null; who?: string[] }
+export function TimePicker({ serviceIds, each, barberId, length, value, onPick }: { serviceIds: string[]; /** One service for each person. */ each?: string[]; barberId: string; length?: number; value: Picked; onPick: (v: Picked) => void }) {
   const { t, date: fmt, time, rtl, lang } = useI18n(), dayName = useDayName()
   const [days, setDays] = useState<DayInfo[] | null>(null), [slots, setSlots] = useState<Slot[] | null>(null), [failed, setFailed] = useState(false), [n, setN] = useState(0)
-  const strip = useRef<HTMLDivElement>(null), query = `services=${serviceIds.join(',')}&barber=${barberId}${length ? `&length=${length}` : ''}`
+  const strip = useRef<HTMLDivElement>(null), query = `services=${serviceIds.join(',')}&barber=${barberId}${length ? `&length=${length}` : ''}${each ? `&each=${each.join(',')}` : ''}`
 
   useEffect(() => {
     let live = true
@@ -63,7 +72,7 @@ export function TimePicker({ serviceIds, barberId, length, value, onPick }: { se
     if (!value.date) return
     let live = true
     setSlots(null)
-    api<Slot[]>('GET', `slots?${query}&date=${value.date}`).then(s => { if (live) { setSlots(s); if (value.start !== null && !s.some(x => x.start === value.start)) onPick({ ...value, start: null }) } }).catch(() => live && setFailed(true))
+    api<Slot[]>('GET', `slots?${query}&date=${value.date}`).then(s => { if (live) { setSlots(s); const now = s.find(x => x.start === value.start); if (value.start !== null && (!now || String(now.barberIds) !== String(value.who))) onPick({ ...value, start: now ? now.start : null, who: now?.barberIds }) } }).catch(() => live && setFailed(true))
     return () => { live = false }
   }, [query, value.date, n])
 
@@ -78,26 +87,26 @@ export function TimePicker({ serviceIds, barberId, length, value, onPick }: { se
         <div className="strip" ref={strip}>
           {(days ?? Array.from({ length: 9 }, () => null)).map((d, k) => d ? (
             <button key={d.date} type="button" className={`day day-${d.state}`} aria-pressed={d.date === value.date} disabled={d.state === 'closed'} onClick={() => onPick({ date: d.date, start: null })}>
-              <small>{k < 2 ? dayName(d.date) : fmt(d.date, { weekday: 'short' })}</small><b className="num">{Number(d.date.slice(8))}</b><small>{d.state === 'closed' ? t('closed') : d.state === 'full' ? t('full') : d.state === 'few' ? t('few') : fmt(d.date, { month: 'short' })}</small>
+              <small>{k < 2 ? dayName(d.date) : fmt(d.date, { weekday: 'short' })}</small><b className="num">{Number(d.date.slice(8))}</b><small>{d.state === 'closed' ? t('closed') : d.state === 'queue' ? t('walkShort') : d.state === 'full' ? t('full') : d.state === 'few' ? t('few') : fmt(d.date, { month: 'short' })}</small>
             </button>
           ) : <span key={k} className="day ghost" />)}
         </div>
         <button type="button" className="icon-btn desk" aria-label={t('next')} onClick={() => slide(1)}><ArrowRight className="flip" size={18} /></button>
       </div>
-      {state === 'closed' ? <p className="empty">{t('dayClosed')}</p> : state === 'full' ? <Waitlist key={value.date + lang} date={value.date} serviceIds={serviceIds} length={length} barberId={barberId} />
+      {state === 'closed' ? <p className="empty">{t('dayClosed')}</p> : state === 'queue' ? <p className="empty">{t('walkDay')}</p> : state === 'full' ? <Waitlist key={value.date + lang} date={value.date} serviceIds={serviceIds} each={each} length={length} barberId={barberId} />
         : !slots ? <div className="slots" aria-busy="true">{Array.from({ length: 12 }, (_, k) => <span key={k} className="slot ghost" />)}</div>
         : groups.map(([label, from, to]) => { const list = slots.filter(s => s.start >= from && s.start < to); return list.length > 0 && (
-          <section key={label}><h3>{t(label)}</h3><div className="slots">{list.map(s => <button key={s.start} type="button" className="slot num" aria-pressed={s.start === value.start} onClick={() => onPick({ ...value, start: s.start })}>{time(s.start)}</button>)}</div></section>
+          <section key={label}><h3>{t(label)}</h3><div className="slots">{list.map(s => <button key={s.start} type="button" className="slot num" aria-pressed={s.start === value.start} onClick={() => onPick({ ...value, start: s.start, who: s.barberIds })}>{time(s.start)}</button>)}</div></section>
         ) })}
     </div>
   )
 }
 
-function Waitlist({ date, serviceIds, length, barberId }: { date: string; serviceIds: string[]; length?: number; barberId: string }) {
+function Waitlist({ date, serviceIds, each, length, barberId }: { date: string; serviceIds: string[]; each?: string[]; length?: number; barberId: string }) {
   const { t, lang, date: fmt } = useI18n(), run = useRun(), [name, setName] = useState(''), [phone, setPhone] = useState(''), [done, setDone] = useState('')
   if (done) return <div className="stack"><p className="empty">{t('waitlistDone', { d: fmt(date) })}</p><Bell why="bellWait" wait={done} /></div>
   return (
-    <form className="panel waitlist" onSubmit={e => { e.preventDefault(); void run(async () => { setDone((await api<{ id: string }>('POST', 'waitlist', { name, phone, serviceIds, length, barberId, date, lang })).id) }) }}>
+    <form className="panel waitlist" onSubmit={e => { e.preventDefault(); void run(async () => { setDone((await api<{ id: string }>('POST', 'waitlist', { name, phone, serviceIds, each, length, barberId, date, lang })).id) }) }}>
       <h3>{t('dayFull')}</h3><p className="muted">{t('waitlistHint')}</p>
       <div className="grid2"><Field label={t('name')} value={name} onChange={e => setName(e.target.value)} autoComplete="name" /><Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" autoComplete="tel" dir="ltr" /></div>
       <Button type="submit" busy={run.busy}>{t('waitlistAsk')}</Button>

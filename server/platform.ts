@@ -2,6 +2,7 @@ import type { AdminShop, AdminState, Database, Directory, Lang, OwnerPlan, Plans
 import { onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
 import { isPlan, paid, planFor, priceOf, roomIn, standing, suggested } from '../shared/plans.ts'
+import { priceRange } from '../shared/prices.ts'
 import { hoursFor, nextFree, queueSummary } from '../shared/slots.ts'
 import { addDays, isDate, normalizePhone, shopNow } from '../shared/time.ts'
 import { freeFor } from '../shared/weddings.ts'
@@ -85,7 +86,7 @@ export function createPlatform({ store, sms, push, now: clock = () => new Date()
     const cuts = onWall(db.styles, db.services), names = (x: { name: string; nameAr: string; nameHe: string }) => [x.name, x.nameAr, x.nameHe]
     return {
       id: e.id, kind: e.kind, name: s.shopName, nameAr: s.shopNameAr, nameHe: s.shopNameHe, area: s.area, areaAr: s.areaAr, areaHe: s.areaHe, about: s.about, aboutAr: s.aboutAr, aboutHe: s.aboutHe,
-      currency: s.currency, lat: s.lat, lng: s.lng, today: now.date, barbers: team.length, faces: faces.slice(0, 8), from: services.length ? Math.min(...services.map(x => x.price)) : 0,
+      currency: s.currency, lat: s.lat, lng: s.lng, today: now.date, barbers: team.length, faces: faces.slice(0, 8), from: services.length ? Math.min(...services.map(x => priceRange(x, team).price)) : 0,
       rating: rated(db.reviews.filter(r => r.status === 'shown')), next, queue: queueSummary(db, now),
       open: team.some(b => { const h = hoursFor(db, b, now.date); return h && now.minute >= h.start && now.minute < h.end }),
       weddingFrom: packages.length ? Math.min(...packages.map(p => p.price)) : 0, art: cuts.slice(0, 3).map(c => c.art),

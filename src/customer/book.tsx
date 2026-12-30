@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, CalendarPlus, Check, Download, UserPlus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CustomerBooking, FadeHeight } from '../../shared/types.ts'
+import { asDone } from '../../shared/prices.ts'
 import { hhmm } from '../../shared/time.ts'
 import { canFade, tileOf } from '../heads.ts'
 import { api } from '../lib/api.ts'
@@ -11,7 +12,7 @@ import { useI18n } from '../lib/i18n.tsx'
 import { carried, go, handoff, keepVia, viaHere } from '../lib/router.ts'
 import { Area, Button, CutPic, ease, Face, Field, Select, useRun, useToast } from '../ui.tsx'
 import { BookingBell, Deposit } from './ahead.tsx'
-import { TicketCard, TimePicker } from './parts.tsx'
+import { TicketCard, TimePicker, useRange, type Picked } from './parts.tsx'
 import { PicturePick } from './pictures.tsx'
 
 interface Guest { key: number; name: string; serviceId: string }
@@ -23,14 +24,14 @@ export function Book() {
   return ready ? <Steps /> : <div className="wrap booking" aria-busy="true" />
 }
 function Steps() {
-  const i = useI18n(), { t } = i, { config: c, refresh } = useShop(), run = useRun(), top = useRef<HTMLHeadingElement>(null), money = (n: number) => i.money(n, c.settings.currency)
+  const i = useI18n(), { t } = i, { config: c, refresh } = useShop(), run = useRun(), top = useRef<HTMLHeadingElement>(null), range = useRange(), money = (n: number) => i.money(n, c.settings.currency)
   const start = useMemo(() => handoff, []), known = (id?: string) => c.services.some(s => s.id === id)
   const [step, setStep] = useState(() => start.again && start.serviceIds?.length && start.serviceIds.every(known) && c.barbers.some(b => b.id === start.barberId && (!b.serviceIds || start.serviceIds!.every(x => b.serviceIds!.includes(x)))) ? 2 : 0), [dir, setDir] = useState(1)
   const [styleId, setStyle] = useState(() => c.styles.some(x => x.id === start.styleId) ? start.styleId! : ''), [fade, setFade] = useState<FadeHeight | ''>(start.fade ?? '')
   const [serviceIds, setServices] = useState<string[]>(() => (start.serviceIds ?? [start.serviceId ?? c.styles.find(x => x.id === start.styleId)?.serviceId ?? '']).filter(known))
   const [guests, setGuests] = useState<Guest[]>([]), key = useRef(0)
   const [barberId, setBarber] = useState(() => start.barberId && c.barbers.some(b => b.id === start.barberId) ? start.barberId : '')
-  const [when, setWhen] = useState<{ date: string; start: number | null }>({ date: '', start: null })
+  const [when, setWhen] = useState<Picked>({ date: '', start: null })
   const [name, setName] = useState(remembered.get('name')), [phone, setPhone] = useState(remembered.get('phone')), [note, setNote] = useState(''), [picture, setPicture] = useState(''), toast = useToast(), [tried, setTried] = useState(false)
   const [done, setDone] = useState<CustomerBooking | null>(null)
 
@@ -38,8 +39,12 @@ function Steps() {
   // The shop can hide a service while someone is still choosing.
   const party = guests.map(g => known(g.serviceId) ? g : { ...g, serviceId: c.services[0]?.id ?? '' })
   const mine = serviceIds.map(service).filter(x => x !== undefined), items = [...mine, ...party.map(g => service(g.serviceId)).filter(x => x !== undefined)], all = [...new Set(items.map(x => x.id))]
-  const price = items.reduce((n, x) => n + x.price, 0), length = items.reduce((n, x) => n + x.duration, 0)
   const able = c.barbers.filter(b => !b.serviceIds || all.every(s => b.serviceIds!.includes(s))), barber = c.barbers.find(b => b.id === barberId)
+  // Every barber may have their own price and time. "Anyone" is the lowest price that is free, as the shop's side picks it too.
+  const sums = (b: (typeof able)[number]) => items.map(x => asDone(x, b)).reduce((n, x) => ({ price: n.price + x.price, length: n.length + x.duration }), { price: 0, length: 0 })
+  const open = (barber ? [barber] : when.start !== null && when.who ? able.filter(b => when.who!.includes(b.id)) : able).map(b => ({ b, ...sums(b) })).sort((x, y) => x.price - y.price), pick = open[0]?.b
+  const price = open[0]?.price ?? 0, from = !barber && when.start === null && open.some(x => x.price > price), cheap = open.filter(x => x.price === price), length = cheap.every(x => x.length === cheap[0].length) ? cheap[0]?.length : undefined
+  const differ = able.some(b => sums(b).price !== sums(able[0]).price || sums(b).length !== sums(able[0]).length), shown = barber ? [barber] : c.barbers
   const named = guests.every(g => g.name.trim())
   const ready = [mine.length > 0, !!barberId && (barberId === 'any' || able.some(b => b.id === barberId)), when.start !== null, true][step]
   const move = (to: number) => { setDir(to > step ? 1 : -1); setStep(to) }
@@ -61,11 +66,11 @@ function Steps() {
     if (!name.trim() || phone.replace(/\D/g, '').length < 9) return
     void run(async () => {
       try {
-        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds: mine.map(x => x.id), styleId: cut ? styleId : '', fade: cut && canFade(cut.art) ? fade : '', guests: party.map(g => ({ name: g.name, serviceIds: [g.serviceId] })), barberId, ...when, lang: i.lang, note, via: viaHere() })
+        const r = await api<CustomerBooking>('POST', 'bookings', { name, phone, serviceIds: mine.map(x => x.id), styleId: cut ? styleId : '', fade: cut && canFade(cut.art) ? fade : '', guests: party.map(g => ({ name: g.name, serviceIds: [g.serviceId] })), barberId, date: when.date, start: when.start, price, lang: i.lang, note, via: viaHere() })
         tickets.add({ code: r.booking.code, phone }); remembered.set('name', name); remembered.set('phone', phone); setDone(r); void refresh()
         // The chair is theirs by now, so a picture that did not go is only that.
         if (picture) await api<CustomerBooking>('POST', 'my/picture', { code: r.booking.code, phone, data: picture }).then(setDone).catch(() => toast(t('picFailed'), true))
-      } catch (e) { if ((e as Error).message === 'taken') { setWhen(w => ({ ...w, start: null })); move(2) } throw e }
+      } catch (e) { if ((e as Error).message === 'taken') { setWhen(w => ({ ...w, start: null })); move(2) } if ((e as Error).message === 'priceChanged') await refresh(); throw e }
     })
   }
   if (done) return <Booked data={done} onChange={setDone} heading={top} />
@@ -84,33 +89,33 @@ function Steps() {
               {cut && !cut.photo && canFade(cut.art) && <section><h2 className="sub">{t('fadeQ')}</h2>
                 <div className="fades">{(['', 'low', 'mid', 'high'] as const).map(f => <button key={f} type="button" aria-pressed={fade === f} onClick={() => setFade(f)}><span className="fade-pic" style={{ background: tileOf(cut.art) }}><CutPic cut={cut} fade={f} /></span><span>{t(f || 'fadeAny')}</span></button>)}</div></section>}
               <section><h2 className="sub">{t('extras')}</h2><p className="muted">{t('extrasHint')}</p>
-                <ul className="choices">{c.services.map(s => { const on = serviceIds.includes(s.id); return <li key={s.id}><button type="button" className="choice" aria-pressed={on} onClick={() => { setServices(l => on ? l.filter(x => x !== s.id) : [...l, s.id]); if (on && cut?.serviceId === s.id) setStyle('') }}><span className="tick">{on && <Check size={16} />}</span><span className="grow"><b>{i.of(s)}</b><small className="muted num">{t('min', { n: s.duration })}</small></span><strong className="num">{money(s.price)}</strong></button></li> })}</ul></section>
+                <ul className="choices">{c.services.map(s => { const on = serviceIds.includes(s.id); return <li key={s.id}><button type="button" className="choice" aria-pressed={on} onClick={() => { setServices(l => on ? l.filter(x => x !== s.id) : [...l, s.id]); if (on && cut?.serviceId === s.id) setStyle('') }}><span className="tick">{on && <Check size={16} />}</span><span className="grow"><b>{i.of(s)}</b><small className="muted num">{range(s, shown).time}</small></span><strong className="num">{range(s, shown).price}</strong></button></li> })}</ul></section>
               <section><h2 className="sub">{t('together')}</h2><p className="muted">{t('togetherHint')}</p>
                 <AnimatePresence initial={false}>{party.map((g, k) => <motion.div key={g.key} className="guest" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2, ease }}>
                   <Field label={`${t('personN', { n: k + 2 })}${t('comma')}${t('name')}`} value={g.name} dir="auto" maxLength={60} autoComplete="off" error={tried && !g.name.trim() ? t('e_name') : ''} onChange={e => setGuests(l => l.map(x => x.key === g.key ? { ...x, name: e.target.value } : x))} />
-                  <Select label={t('extras')} value={g.serviceId} onChange={v => setGuests(l => l.map(x => x.key === g.key ? { ...x, serviceId: v } : x))} options={c.services.map(s => ({ value: s.id, label: `${i.of(s)} (${money(s.price)})` }))} />
+                  <Select label={t('extras')} value={g.serviceId} onChange={v => setGuests(l => l.map(x => x.key === g.key ? { ...x, serviceId: v } : x))} options={c.services.map(s => ({ value: s.id, label: `${i.of(s)} (${range(s, shown).price})` }))} />
                   <button type="button" className="icon-btn" aria-label={`${t('remove')} ${t('personN', { n: k + 2 })}`} onClick={() => setGuests(l => l.filter(x => x.key !== g.key))}><X size={20} /></button></motion.div>)}</AnimatePresence>
                 {guests.length < 3 && <Button kind="line" onClick={() => setGuests(l => [...l, { key: ++key.current, name: '', serviceId: serviceIds[0] ?? c.services[0].id }])}><UserPlus size={18} />{t('addPerson')}</Button>}</section>
             </div>}
             {step === 1 && <ul className="choices">
-              <li><button type="button" className="choice" aria-pressed={barberId === 'any'} onClick={() => { setBarber('any'); setWhen({ date: '', start: null }) }}><span className="tick">{barberId === 'any' && <Check size={16} />}</span><span className="grow"><b>{t('anyone')}</b><small className="muted">{t('anyoneHint')}</small></span></button></li>
-              {able.map(b => <li key={b.id}><button type="button" className="choice" aria-pressed={barberId === b.id} onClick={() => { setBarber(b.id); setWhen({ date: '', start: null }) }}><span className="tick">{barberId === b.id && <Check size={16} />}</span><Face name={i.of(b)} photo={b.photo} size={56} /><span className="grow"><b>{i.of(b)}</b><small className="muted">{i.text(b, 'specialty')}</small></span></button></li>)}
+              <li><button type="button" className="choice" aria-pressed={barberId === 'any'} onClick={() => { setBarber('any'); setWhen({ date: '', start: null }) }}><span className="tick">{barberId === 'any' && <Check size={16} />}</span><span className="grow"><b>{t('anyone')}</b><small className="muted">{t(differ ? 'anyoneLeast' : 'anyoneHint')}</small></span></button></li>
+              {able.map(b => <li key={b.id}><button type="button" className="choice" aria-pressed={barberId === b.id} onClick={() => { setBarber(b.id); setWhen({ date: '', start: null }) }}><span className="tick">{barberId === b.id && <Check size={16} />}</span><Face name={i.of(b)} photo={b.photo} size={56} /><span className="grow"><b>{i.of(b)}</b><small className="muted">{i.text(b, 'specialty')}{differ && <>{i.text(b, 'specialty') && t('comma')}<span className="num">{t('min', { n: sums(b).length })}</span></>}</small></span>{differ && <strong className="num">{money(sums(b).price)}</strong>}</button></li>)}
             </ul>}
-            {step === 2 && <TimePicker serviceIds={all} length={length} barberId={barberId} value={when} onPick={setWhen} />}
+            {step === 2 && <TimePicker serviceIds={all} each={items.map(x => x.id)} barberId={barberId} value={when} onPick={setWhen} />}
             {step === 3 && <form id="details" className="stack" noValidate onSubmit={e => { e.preventDefault(); submit() }}>
               <Field label={t('name')} value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={60} dir="auto" error={tried && !name.trim() ? t('e_name') : ''} />
               <Field label={t('phone')} value={phone} onChange={e => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" hint={t('phoneHint')} error={tried && phone.replace(/\D/g, '').length < 9 ? t('e_phone') : ''} />
               <Area label={t('note')} hint={t('noteHint')} value={note} onChange={setNote} rows={2} max={160} auto />
               <PicturePick value={picture} onPick={setPicture} />
-              {c.settings.depositAsk > 0 && mine.length > 0 && <p className="ahead">{t('dueNotice', { n: money(Math.min(c.settings.depositAsk, mine.reduce((n, x) => n + x.price, 0))) })}</p>}
+              {c.settings.depositAsk > 0 && mine.length > 0 && <p className="ahead">{t('dueNotice', { n: money(Math.min(c.settings.depositAsk, mine.reduce((n, x) => n + asDone(x, pick).price, 0))) })}</p>}
             </form>}
           </motion.div>
         </AnimatePresence>
       </div>
       <aside className="booking-side">
-        <TicketCard items={items} cut={cut && { ...cut, fade }} people={guests.map(g => g.name.trim()).filter(Boolean)} barber={barberId === 'any' ? t('anyone') : i.of(barber)} date={when.start !== null ? when.date : undefined} start={when.start ?? undefined} end={when.start !== null ? when.start + length : undefined} price={price} />
+        <TicketCard items={items.map(x => asDone(x, pick))} from={from} cut={cut && { ...cut, fade }} people={guests.map(g => g.name.trim()).filter(Boolean)} barber={barberId === 'any' ? t('anyone') : i.of(barber)} date={when.start !== null ? when.date : undefined} start={when.start ?? undefined} end={when.start !== null && length ? when.start + length : undefined} price={price} />
       </aside>
-      <div className="dock"><span className="dock-sum"><small className="muted">{when.start !== null ? <>{i.date(when.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi className="num">{hhmm(when.start)}</bdi></> : items.length ? cut ? i.of(cut) : i.names(mine) : t('step1')}</small>{items.length > 0 && <strong className="num">{money(price)}</strong>}</span>
+      <div className="dock"><span className="dock-sum"><small className="muted">{when.start !== null ? <>{i.date(when.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi className="num">{hhmm(when.start)}</bdi></> : items.length ? cut ? i.of(cut) : i.names(mine) : t('step1')}</small>{items.length > 0 && <strong className="num">{from ? t('fromPrice', { n: money(price) }) : money(price)}</strong>}</span>
         {step < 3 ? <Button disabled={!ready} onClick={forward}>{t('next')}</Button> : <Button type="submit" form="details" busy={run.busy}>{t('confirm')}</Button>}
       </div>
     </div>

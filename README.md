@@ -24,7 +24,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - The chosen haircut drawn on every booking
 - Drag a booking to another time, barber or day, after which the app asks before it saves
 - Drag to pay, so a stray touch never takes money; two taps do the same
-- Start, finish, take payment and tips, sell products, take gift cards, no-show, move, cancel, undo
+- Start, finish, take payment and tips, sell products, sell and take gift cards and prepaid cards, no-show, move, cancel, undo
 - Standing appointments every 1 to 8 weeks, and time off over several days
 - See the picture a client sent, and save the finished cut for next time
 - Notes on what each client likes, past visits, and who has not been back in six weeks
@@ -34,6 +34,9 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Wedding packages, requests, offers and deposits
 - Every chair at once, the whole calendar, all clients
 - Revenue, tips, pay, expenses and what the shop keeps; takings by cash, card and transfer; busiest hours; CSV
+- A price and a time of their own for each barber, where it differs from the shop's
+- Holidays: several days at once with other hours, for bookings only or walk-ins only; customers see them on the shop page
+- Prepaid cards: so many visits for one service at one price, sold at the desk, with the rest given back when needed
 - Haircut wall, products and stock, gift cards, services, prices, team, hours, reviews, photos, message texts
 - Links for Google and Instagram, and how many bookings came through each, through the poster and after a reminder
 - After a visit: a question about the next cut, one more for people who stay away, and the same request for a Google review to everyone
@@ -44,7 +47,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Approve shops that ask to join (`/join`), or add one and send its owner a one-time code
 - Pause and reopen shops, and see what was done. No view into a shop's clients or money
 
-Not in it: online card payment, one barber in several shops, a different price for each barber, a map, opening past midnight.
+Not in it: online card payment, one barber in several shops, a map, opening past midnight.
 
 ## Run it
 

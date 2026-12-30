@@ -1,4 +1,5 @@
 import type { Barber, Booking, Database, DayHours, DayInfo, QueueEntry, QueueSummary, Slot } from './types.ts'
+import { asDone } from './prices.ts'
 import { addDays, daysBetween, weekday, type Moment } from './time.ts'
 
 type Book = Pick<Database, 'settings' | 'services' | 'barbers' | 'bookings' | 'blocks' | 'queue'>
@@ -45,21 +46,24 @@ export function busy(db: Book, barberId: string, date: string, opts: { ignore?: 
 }
 const bookedSpans = (db: Book, barberId: string, date: string, ignore?: string[]): Span[] => db.bookings.filter(b => b.date === date && b.barberId === barberId && !ignore?.includes(b.id) && (b.status === 'booked' || b.status === 'inChair'))
 
-export const totalMinutes = (db: Book, serviceIds: string[]) => serviceIds.reduce((n, id) => n + (db.services.find(s => s.id === id)?.duration ?? 0), 0)
+/** How long these services take this barber. An id that comes twice counts twice. */
+export const totalMinutes = (db: Book, serviceIds: string[], barber?: Barber) => serviceIds.reduce((n, id) => { const s = db.services.find(s => s.id === id); return n + (s ? asDone(s, barber).duration : 0) }, 0)
+/** Who a day is for, when the shop made it bookings only or walk-ins only. */
+const onlyOn = (db: ShopHours, date: string) => db.settings.dates.find(d => d.date === date && !d.closed)?.only
 
 export function barbersFor(db: Book, barberId: string, serviceIds: string[]): Barber[] {
   return db.barbers.filter(b => b.active && (barberId === 'any' || !barberId || b.id === barberId) && (!b.serviceIds || serviceIds.every(s => b.serviceIds!.includes(s) || !db.services.some(x => x.id === s))))
 }
 
-export interface SlotQuery { date: string; serviceIds: string[]; barberId: string; now: Moment; ignore?: string[]; ignoreBookings?: boolean; /** Minutes, when a booking keeps a length the services no longer add up to. */ length?: number }
+export interface SlotQuery { date: string; serviceIds: string[]; /** One id for each person's service, when several come together. */ each?: string[]; barberId: string; now: Moment; ignore?: string[]; ignoreBookings?: boolean; /** Minutes, when a booking keeps a length the services no longer add up to. */ length?: number }
 
 export function daySlots(db: Book, q: SlotQuery): Slot[] {
-  const ahead = daysBetween(q.now.date, q.date), length = q.length || totalMinutes(db, q.serviceIds)
-  if (ahead < 0 || ahead > db.settings.daysAhead || !length) return []
+  const ahead = daysBetween(q.now.date, q.date)
+  if (ahead < 0 || ahead > db.settings.daysAhead || onlyOn(db, q.date) === 'queue') return []
   const step = db.settings.slotMinutes, found = new Map<number, string[]>()
   for (const barber of barbersFor(db, q.barberId, q.serviceIds)) {
-    const open = dayFor(db, barber, q.date)
-    if (!open || barber.paused) continue
+    const open = dayFor(db, barber, q.date), length = q.length || totalMinutes(db, q.each?.length ? q.each : q.serviceIds, barber)
+    if (!open || barber.paused || !length) continue
     const taken = [...busy(db, barber.id, q.date, { bookings: false }), ...(open.rest ? [open.rest] : [])]
     if (!q.ignoreBookings) taken.push(...bookedSpans(db, barber.id, q.date, q.ignore).map(b => ({ start: b.start - barber.gap, end: b.end + barber.gap })))
     for (let start = Math.ceil(open.start / step) * step; start + length <= open.end; start += step) {
@@ -75,6 +79,7 @@ export function dayStates(db: Book, q: Omit<SlotQuery, 'date'>): DayInfo[] {
   return Array.from({ length: db.settings.daysAhead + 1 }, (_, i) => {
     const date = addDays(q.now.date, i), n = daySlots(db, { ...q, date }).length
     if (n) return { date, state: n <= 3 ? 'few' : 'open' }
+    if (onlyOn(db, date) === 'queue') return { date, state: 'queue' }
     return { date, state: daySlots(db, { ...q, date, ignoreBookings: true }).length ? 'full' : 'closed' }
   })
 }
@@ -86,18 +91,17 @@ export function queueWaits(db: Book, now: Moment, extra?: { serviceIds: string[]
   const line: { serviceIds: string[]; barberId: string }[] = inLine(db, now.date)
   const taken = new Map<string, Span[]>()
   return (extra ? [...line, extra] : line).map(entry => {
-    const length = totalMinutes(db, entry.serviceIds) || 30
-    let best: { barber: string; start: number } | null = null
+    let best: { barber: string; start: number; length: number } | null = null
     for (const barber of barbersFor(db, entry.barberId, entry.serviceIds)) {
-      const open = dayFor(db, barber, now.date)
+      const open = dayFor(db, barber, now.date), length = totalMinutes(db, entry.serviceIds, barber) || 30
       if (!open) continue
       const spans = [...busy(db, barber.id, now.date), ...(open.rest ? [open.rest] : []), ...(taken.get(barber.id) ?? [])].sort((a, b) => a.start - b.start)
       let start = Math.max(now.minute, open.start)
       for (const s of spans) if (overlaps(s, { start, end: start + length })) start = s.end
-      if (start < open.end && (!best || start < best.start)) best = { barber: barber.id, start }
+      if (start < open.end && (!best || start < best.start)) best = { barber: barber.id, start, length }
     }
     if (!best) return -1
-    taken.set(best.barber, [...(taken.get(best.barber) ?? []), { start: best.start, end: best.start + length }])
+    taken.set(best.barber, [...(taken.get(best.barber) ?? []), { start: best.start, end: best.start + best.length }])
     return best.start - now.minute
   })
 }
@@ -106,12 +110,13 @@ export function queueSummary(db: Book, now: Moment): QueueSummary {
   const shortest = db.services.filter(s => s.active).sort((a, b) => a.duration - b.duration)[0]
   const wait = shortest ? queueWaits(db, now, { serviceIds: [shortest.id], barberId: 'any' }).at(-1)! : -1
   const working = db.barbers.some(b => { const h = b.active && hoursFor(db, b, now.date); return h && now.minute >= h.start && now.minute < h.end })
-  return { open: db.settings.queueOn && working && wait >= 0, waiting: inLine(db, now.date).length, minutes: Math.max(0, wait) }
+  const only = onlyOn(db, now.date)
+  return { open: (only === 'queue' || (db.settings.queueOn && !only)) && working && wait >= 0, waiting: inLine(db, now.date).length, minutes: Math.max(0, wait) }
 }
 
 /** The first time a barber can be booked, for the shortest service they do. */
 export function nextFree(db: Book, barber: Barber, now: Moment) {
-  const shortest = db.services.filter(s => s.active && (!barber.serviceIds || barber.serviceIds.includes(s.id))).sort((a, b) => a.duration - b.duration)[0]
+  const shortest = db.services.filter(s => s.active && (!barber.serviceIds || barber.serviceIds.includes(s.id))).map(s => asDone(s, barber)).sort((a, b) => a.duration - b.duration)[0]
   for (let i = 0; shortest && !barber.paused && i <= db.settings.daysAhead; i++) {
     const date = addDays(now.date, i), slot = daySlots(db, { date, serviceIds: [shortest.id], barberId: barber.id, now })[0]
     if (slot) return { date, start: slot.start }
