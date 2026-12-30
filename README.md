@@ -75,6 +75,8 @@ The site takes no bookings before the owner PIN is set, because a new shop start
 
 Without Twilio no text messages go out. Each message is prepared with a WhatsApp button instead.
 
+A new shop starts with example services, hours and barbers. Until they are replaced, the owner sees a setup guide on Today: contact, hours, prices, team, and the link to share.
+
 A shop can ask for a deposit on online bookings (Shop, Settings). Customers pay the shop directly, with its own link or instructions, and the staff confirm that it arrived. The app never holds money or card details.
 
 Notifications on phones need no account and no setting. Customers turn them on from their booking, the queue, the waitlist or a wedding request, and hear the evening before, shortly before, when they are next, and when the shop changes something. Barbers and the owner turn them on under Today and hear about online bookings, changes, cancellations and wedding requests. Customers can also ask to hear when an earlier chair opens, and are asked about their next cut some weeks after a visit (under Shop, Settings). An iPhone takes them only after the app is added to its Home Screen, and the app shows how. The first run makes a key and keeps it in the store as `push-keys`; without it every phone has to be turned on again.

@@ -47,6 +47,7 @@ export async function sampleDatabase(now: Date, midday = false, p: Profile = mai
     const shift = ((14 - now.getUTCHours() + 36) % 24) - 12
     s.timezone = shift === 0 ? 'Etc/GMT' : `Etc/GMT${shift > 0 ? '-' : '+'}${Math.abs(shift)}`
   }
+  db.checked = ['hours', 'services', 'share'] // sample shops are past the setup guide
   Object.assign(s, { phone: '059 000 0100', whatsapp: '059 000 0100', address: 'Main Street, next to the bakery', addressAr: 'الشارع الرئيسي، بجانب المخبز', addressHe: 'הרחוב הראשי, ליד המאפייה', shopName: p.names[0], shopNameAr: p.names[1], shopNameHe: p.names[2], area: p.area[0], areaAr: p.area[1], areaHe: p.area[2], lat: p.lat, lng: p.lng, about: p.about[0], aboutAr: p.about[1], aboutHe: p.about[2], queueOn: p.queue, mapsUrl: 'https://maps.google.com/?q=barber+shop', instagram: 'fadeline.sample' })
   if (p.team.length) db.barbers = p.team.map((x, k): Barber => ({ ...newBarber(), id: 'b' + (k + 1), name: x.name, nameAr: x.nameAr, nameHe: x.nameHe, specialty: x.known[0], specialtyAr: x.known[1], specialtyHe: x.known[2], weddings: !!x.weddings, photo: portrait(x.name) }))
   else {

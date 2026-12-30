@@ -11,6 +11,7 @@ import { buildReport } from '../shared/report.ts'
 import { quote } from '../shared/weddings.ts'
 import { allowAttempt, hashPin, pinMatches, readToken, signToken } from './auth.ts'
 import { check, defaultSettings, HttpError, loadDatabase, newBarber, newId, randomCode, tidyStyles, transact } from './db.ts'
+import { canCheck, guideFor } from './guide.ts'
 import { deliver, fill, fromTemplate, reachable, type Outgoing, type Sms } from './notify.ts'
 import { compose, customerTexts, deviceId, readSub, shopTitle, staffTexts, type NoteFacts, type Push, type PushNote, type PushSub, type Ring } from './push.ts'
 import type { Store } from './store.ts'
@@ -855,7 +856,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       reviews: owner ? db.reviews : db.reviews.filter(r => r.barberId === session.barberId && r.status === 'shown'),
       messages: owner ? db.messages : [], photos: db.photos, today: now.date, now: now.minute, smsOn: sms.on,
       taken: takenOn(db, now.date, owner ? '' : session.barberId), styles: db.styles, products: owner ? db.products : db.products.map(p => ({ ...p, cost: 0 })), sales: db.sales.filter(x => x.date >= since && (owner || x.barberId === session.barberId)).map(x => owner ? x : forBarber(x)),
-      live, plan: owner ? plan : null, packages: db.packages, weddings: db.weddings.filter(w => answers(db, session, w)),
+      live, plan: owner ? plan : null, guide: owner ? guideFor(db) : null, packages: db.packages, weddings: db.weddings.filter(w => answers(db, session, w)),
       giftCards: owner ? db.giftCards : [], expenses: owner ? db.expenses.filter(e => e.date >= addDays(now.date, -100)) : [],
     }
   }
@@ -891,6 +892,11 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     const change = <T>(fn: (db: Database) => T | Promise<T>) => transact(store, async db => { check((await readToken(db, token, clock()))?.role === 'owner', 401, 'signIn'); return fn(db) })
 
     if (route === 'PUT owner/settings') return json(await change(db => { applySettings(db.settings, body); return db.settings }))
+    if (route === 'PUT owner/guide') return json(await change(db => {
+      const what = canCheck(body.step) ? body.step : db.barbers.find(b => b.id === body.barberId)?.id
+      check(what, 400, 'notFound'); db.checked = [...new Set([...(db.checked ?? []), what])]
+      return guideFor(db)
+    }))
     if (route === 'PUT owner/pin') {
       check(/^\d{6,12}$/.test(str(body.pin, 20)), 400, 'pinShort')
       const { db } = await loadDatabase(store)

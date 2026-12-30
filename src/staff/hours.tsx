@@ -18,7 +18,7 @@ export function useAsk() {
     const once = async (then?: Then) => {
       const r: Answer = await act(method, path, { ...body, then })
       if (!r.saved && r.affected) { setAsk({ list: r.affected, go: async x => { await once(x) } }); return false }
-      setAsk(null); toast(said)
+      setAsk(null); if (said) toast(said)
       if (r.left?.length) setLeft(r.left); else onDone?.()
       return true
     }
@@ -44,7 +44,7 @@ function DayTimes({ h, name, onChange }: { h: DayHours; name: string; onChange: 
     {h.rest ? <span className="row nowrap rest"><Coffee size={17} aria-hidden="true" /><Time label={`${name} ${t('breakFrom')}`} value={h.rest.start} onChange={start => onChange({ rest: { ...h.rest!, start } })} /><span aria-hidden="true">–</span><Time label={`${name} ${t('breakTo')}`} value={h.rest.end} onChange={end => onChange({ rest: { ...h.rest!, end } })} /><button type="button" className="icon-btn" aria-label={`${t('remove')}: ${name} ${t('breakWord')}`} onClick={() => onChange({ rest: null })}><X size={18} /></button></span>
       : <button type="button" className="text-btn add-rest" onClick={() => onChange({ rest: { start: Math.max(h.open, mid - 30), end: Math.min(h.close, mid) } })}>{t('addBreak')}</button>}</div>
 }
-function Week({ value, shop, onChange }: { value: DayHours[]; shop?: boolean; onChange: (h: DayHours[]) => void }) {
+export function Week({ value, shop, onChange }: { value: DayHours[]; shop?: boolean; onChange: (h: DayHours[]) => void }) {
   const i = useI18n(), { t } = i, set = (k: number, v: Partial<DayHours>) => onChange(value.map((h, n) => n === k ? { ...h, ...v } : h)), name = (k: number) => i.date(`2026-02-0${k + 1}`, { weekday: 'long' }), copy = () => { const from = value.find(h => !h.closed); if (from) onChange(value.map(h => h.closed ? h : { ...from })) }
   return <div className="week-form">{value.map((h, k) => <div key={k}><Toggle label={name(k)} on={!h.closed} onChange={v => set(k, { closed: !v })} />{h.closed ? <span className="muted">{t(shop ? 'closed' : 'dayOff')}</span> : <DayTimes h={h} name={name(k)} onChange={v => set(k, v)} />}</div>)}<button type="button" className="text-btn" onClick={copy}>{t('sameEveryDay')}</button></div>
 }

@@ -10,13 +10,14 @@ import { BellRow, useBell } from '../bell.tsx'
 import { remembered } from '../lib/data.tsx'
 import { tileOf } from '../heads.ts'
 import { Button, CutPic, ease, Face, Rolling, Sheet } from '../ui.tsx'
+import { GuideCard } from './guide.tsx'
 import { AddSheet, type AddKind } from './add-sheet.tsx'
 import { useAct, useStaff } from './state.tsx'
 
 export function Today() {
   const i = useI18n(), { t } = i, { s, owner } = useStaff(), [add, setAdd] = useState<AddKind | ''>('')
   // Offered at the top until it is answered, then it waits at the foot of the page.
-  const bell = useBell('staff', {}), [later, setLater] = useState(() => !!remembered.get('bell-later')), ask = !later && (bell.state === 'off' || bell.state === 'home')
+  const bell = useBell('staff', {}), [later, setLater] = useState(() => !!remembered.get('bell-later')), ask = !later && !s.guide && (bell.state === 'off' || bell.state === 'home')
   const list = s.bookings.filter(b => b.date === s.today && b.status !== 'cancelled').sort((a, b) => a.start - b.start)
   const next = list.filter(b => b.status === 'booked'), past = list.filter(b => b.status === 'done' || b.status === 'noshow').reverse()
   const check = s.bookings.filter(b => b.saidPaid && b.due && !b.deposit && b.status === 'booked' && b.date >= s.today).sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)
@@ -26,6 +27,7 @@ export function Today() {
       <header className="desk-head"><h1>{i.date(s.today, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
         <div className="row"><Button onClick={() => setAdd('booking')}><CalendarPlus size={18} />{t('addBooking')}</Button><Button kind="line" onClick={() => setAdd('queue')}><UserPlus size={18} />{t('addWalkin')}</Button><Button kind="line" onClick={() => setAdd('block')}><Ban size={18} />{t('blockTime')}</Button></div></header>
       <dl className="tally"><div><dt>{t('bookedToday')}</dt><dd><Rolling value={next.length} /></dd></div><div><dt>{t('doneToday')}</dt><dd><Rolling value={past.filter(b => b.status === 'done').length} /></dd></div><div><dt>{t('takenToday')}</dt><dd className="num">{i.money(s.taken, s.settings.currency)}</dd></div></dl>
+      <GuideCard />
       {ask && <BellRow bell={bell} why="bellStaff" onLater={() => { remembered.set('bell-later', '1'); setLater(true) }} />}
       {check.length > 0 && <section className="stack"><h2>{t('dueToCheck')}</h2><ul className="rows">{check.map(b => <Row key={b.id} b={b} day />)}</ul></section>}
       <Board team={team} list={list} />

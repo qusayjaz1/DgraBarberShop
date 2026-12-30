@@ -129,7 +129,13 @@ export interface Database {
   packages: Package[]; weddings: Wedding[]
   /** Phones of the staff that take notifications. `v` is the PIN they signed in with, so a new PIN ends them. */
   staffPush?: { id: string; who: string; v: number }[]
+  /** What the owner said is right as it is: steps of the setup guide, and example barbers who are real after all. */
+  checked?: string[]
 }
+
+/** What a new shop fills in before customers get the link. */
+export type GuideStep = 'contact' | 'hours' | 'services' | 'team' | 'share'
+export interface Guide { done: GuideStep[]; /** Barbers every new shop starts with, who are not real people. */ examples: string[] }
 
 export interface QueueSummary { open: boolean; waiting: number; minutes: number }
 export interface PublicConfig {
@@ -166,6 +172,8 @@ export interface StaffState {
   reviews: Review[]; messages: Message[]; photos: Photo[]
   styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]; /** Money that came in today, by whatever way. */ taken: number; today: string; now: number; smsOn: boolean
   packages: Package[]; weddings: Wedding[]; live: boolean; plan: OwnerPlan | null
+  /** Owner only, and nothing once everything is filled in. */
+  guide: Guide | null
 }
 export interface Report {
   revenue: number; tips: number; visits: number; noShows: number; cancelled: number; average: number
