@@ -145,7 +145,11 @@ export interface GiftCard { id: string; code: string; amount: number; balance: n
   refunds?: { date: string; amount: number; method: PayMethod }[] }
 /** What the desk needs to use a client's prepaid card. */
 export interface PassHint { code: string; customerId: string; serviceId: string; visits: number; left: number }
-export interface Expense { id: string; date: string; amount: number; label: string }
+export interface Expense { id: string; date: string; amount: number; label: string; /** Paid with cash from the till. */ cash?: boolean }
+/** A day's money as it stands now, before it is counted. `open` is visits that should have been finished. */
+export interface Till { date: string; opening: number; cash: number; tips: number; tipsIn: boolean; card: number; transfer: number; spent: number; open: number; closing: Closing | null }
+/** A day that was counted. `expected` is what should have been there then; it does not follow later changes. */
+export interface Closing { date: string; at: string; opening: number; cash: number; tips: number; /** Whether cash tips go into the till. */ tipsIn: boolean; card: number; transfer: number; spent: number; /** Taken out before the count. */ out: number; expected: number; counted: number; /** Stays for the next day. */ left: number; note: string }
 export interface Photo { id: string; image: string; barberId: string; createdAt: string }
 
 /** What a shop offers a groom. `people` are included in the price; each one more costs `extra` and takes `extraMinutes`. */
@@ -167,7 +171,7 @@ export interface Database {
   secret: string; ownerPinHash: string; ownerPinVersion: number
   settings: Settings; services: Service[]; barbers: Barber[]; bookings: Booking[]; blocks: Block[]
   queue: QueueEntry[]; waitlist: WaitEntry[]; customers: Customer[]; reviews: Review[]; messages: Message[]; photos: Photo[]
-  styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]
+  styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[]; closings?: Closing[]
   packages: Package[]; weddings: Wedding[]
   /** Phones of the staff that take notifications. `v` is the PIN they signed in with, so a new PIN ends them. */
   staffPush?: { id: string; who: string; v: number }[]
@@ -218,7 +222,7 @@ export type CopyBooking = Pick<Booking, 'id' | 'date' | 'start' | 'end' | 'name'
 export interface CopyMonth { bookings: CopyBooking[]; sales: Sale[] }
 export interface ShopCopy extends CopyMonth {
   customers: Pick<Customer, 'name' | 'phone' | 'visits' | 'noShows' | 'spent' | 'stamps' | 'firstAt' | 'lastAt' | 'note' | 'blocked'>[]
-  giftCards: GiftCard[]; expenses: Expense[]
+  giftCards: GiftCard[]; expenses: Expense[]; closings: Closing[]
   /** Older months, to be asked for one at a time so no answer gets too big. */
   months: string[]
 }
@@ -231,6 +235,8 @@ export interface StaffState {
   reviews: Review[]; messages: Message[]; photos: Photo[]
   styles: Style[]; products: Product[]; sales: Sale[]; giftCards: GiftCard[]; passes: PassHint[]; expenses: Expense[]; /** Money that came in today, by whatever way. */ taken: number; today: string; now: number; smsOn: boolean
   packages: Package[]; weddings: Wedding[]; live: boolean; plan: OwnerPlan | null
+  /** Days that were counted, and the day that waits for it. Owner only. */
+  closings: (Closing & { changed: boolean })[]; toClose: string
   /** Owner only, and nothing once everything is filled in. */
   guide: Guide | null
 }

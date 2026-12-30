@@ -14,6 +14,7 @@ import { Button, CutPic, ease, Face, Rolling, Sheet } from '../ui.tsx'
 import { BehindSheet } from './behind.tsx'
 import { GuideCard } from './guide.tsx'
 import { AddSheet, type AddKind } from './add-sheet.tsx'
+import { TillCard } from './till.tsx'
 import { useAct, useStaff } from './state.tsx'
 
 export function Today() {
@@ -30,6 +31,7 @@ export function Today() {
         <div className="row"><Button onClick={() => setAdd('booking')}><CalendarPlus size={18} />{t('addBooking')}</Button><Button kind="line" onClick={() => setAdd('queue')}><UserPlus size={18} />{t('addWalkin')}</Button><Button kind="line" onClick={() => setAdd('block')}><Ban size={18} />{t('blockTime')}</Button>{team.some(b => b.active) && <Button kind="line" onClick={() => setSlow(true)}><Hourglass size={18} />{t('behindBtn')}</Button>}</div></header>
       <dl className="tally"><div><dt>{t('bookedToday')}</dt><dd><Rolling value={next.length} /></dd></div><div><dt>{t('doneToday')}</dt><dd><Rolling value={past.filter(b => b.status === 'done').length} /></dd></div><div><dt>{t('takenToday')}</dt><dd className="num">{i.money(s.taken, s.settings.currency)}</dd></div></dl>
       <GuideCard />
+      {owner && <TillCard />}
       {ask && <BellRow bell={bell} why="bellStaff" onLater={() => { remembered.set('bell-later', '1'); setLater(true) }} />}
       {check.length > 0 && <section className="stack"><h2>{t('dueToCheck')}</h2><ul className="rows">{check.map(b => <Row key={b.id} b={b} day />)}</ul></section>}
       <Board team={team} list={list} />

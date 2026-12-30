@@ -19,5 +19,6 @@ export const counts: Partial<Record<Word, Record<Lang, Partial<Record<Intl.LDMLP
   reviewsCount: { en: { one: '{a} out of 5 from 1 visit' }, ar: { one: '{a} من 5 من زيارة واحدة', two: '{a} من 5 من زيارتين', many: '{a} من 5 من {n} زيارة', other: '{a} من 5 من {n} زيارة' }, he: { one: '{a} מתוך 5 מביקור אחד' } },
   packLine: { en: {}, ar: { two: 'زيارتان بـ {p}', many: '{n} زيارة بـ {p}', other: '{n} زيارة بـ {p}' }, he: {} },
   depositAfter: { en: { one: 'After 1 missed visit' }, ar: { one: 'بعد زيارة فائتة واحدة', two: 'بعد زيارتين فائتتين' }, he: { one: 'אחרי תור אחד שלא הגיעו אליו' } },
+  tillOpen: { en: { one: '1 visit is not finished yet, so the sum can still change.' }, ar: { one: 'زيارة واحدة لم تُنهَ بعد، فقد يتغير المجموع.', two: 'زيارتان لم تُنهيا بعد، فقد يتغير المجموع.', many: '{n} زيارة لم تُنهَ بعد، فقد يتغير المجموع.', other: '{n} زيارة لم تُنهَ بعد، فقد يتغير المجموع.' }, he: { one: 'תור אחד עוד לא הסתיים, ולכן הסכום עוד יכול להשתנות.' } },
   passLeft: { en: { one: '1 of {m} visits left' }, ar: {}, he: { one: 'נשאר ביקור אחד מתוך {m}' } },
 }

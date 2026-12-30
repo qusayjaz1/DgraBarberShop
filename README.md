@@ -43,6 +43,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Prepaid cards: so many visits for one service at one price, sold at the desk, with the rest given back when needed
 - Quiet hours: days and times when a booked visit costs less. There is no way to make busy hours cost more
 - Running behind: say how many minutes a chair is late, and the next clients are told. Those without notifications are listed with a ready WhatsApp message
+- Closing the day: count the cash and see if it matches what was sold, what is missing or extra, and what stays in the till for the next day. Owner only
 - A copy of the shop's data as one spreadsheet, for the owner only. It is for keeping and reading; it cannot be loaded back
 - What a client gets off for a friend who came
 - Haircut wall, products and stock, gift cards, services, prices, team, hours, reviews, photos, message texts

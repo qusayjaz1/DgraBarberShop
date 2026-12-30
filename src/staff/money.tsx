@@ -6,12 +6,13 @@ import { addDays } from '../../shared/time.ts'
 import { api } from '../lib/api.ts'
 import { usePoll } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
-import { Button, ease, Face, Field, Rolling, Segments, Sheet, useRun, useToast } from '../ui.tsx'
+import { Toggle, Button, ease, Face, Field, Rolling, Segments, Sheet, useRun, useToast } from '../ui.tsx'
+import { Closings, TillSheet } from './till.tsx'
 import { useAct, useStaff } from './state.tsx'
 
 const spans = { 7: 'days7', 30: 'days30', 90: 'days90' } as const
 export function Money() {
-  const i = useI18n(), { t } = i, { s, owner } = useStaff(), [span, setSpan] = useState<'7' | '30' | '90'>('30'), run = useRun(), toast = useToast()
+  const i = useI18n(), { t } = i, { s, owner } = useStaff(), [span, setSpan] = useState<'7' | '30' | '90'>('30'), run = useRun(), toast = useToast(), [till, setTill] = useState('')
   const from = addDays(s.today, 1 - Number(span)), { data: r, refresh } = usePoll(() => api<Report>('GET', `staff/report?from=${from}&to=${s.today}`), 60_000, [from, s.today])
   const money = (n: number) => i.money(n, s.settings.currency), change = r && r.previousRevenue ? Math.round((r.revenue / r.previousRevenue - 1) * 100) : null
   const quiet = r && !r.visits && !r.products && !r.expenses && !r.giftSold
@@ -33,16 +34,18 @@ export function Money() {
           <section><h2>{t('popular')}</h2><ul className="ranks">{r.byService.map(x => <li key={x.id}><span>{i.of(x)}</span><span className="num">{money(x.revenue)}</span><i><motion.b initial={{ scaleX: 0 }} animate={{ scaleX: x.revenue / Math.max(1, r.byService[0].revenue) }} transition={{ duration: .5, ease }} /></i></li>)}</ul></section>
         </div>
         </>}
+        {owner && <Closings from={from} onOpen={setTill} />}
         {owner && <Statement r={r} from={from} money={money} reload={refresh} />}
         {r.visits > 0 && <Heat heat={r.heat} />}
       </>}
+      {till && <TillSheet day={till} onClose={() => setTill('')} />}
     </>
   )
 }
 
 /** How takings turn into what stays, top to bottom like a till receipt, with the expenses that go into it. */
 function Statement({ r, from, money, reload }: { r: Report; from: string; money: (n: number) => string; reload: () => Promise<void> }) {
-  const i = useI18n(), { t } = i, { s, act } = useStaff(), drop = useAct(), run = useRun(), [add, setAdd] = useState(false), [label, setLabel] = useState(''), [amount, setAmount] = useState(''), [date, setDate] = useState(s.today)
+  const i = useI18n(), { t } = i, { s, act } = useStaff(), drop = useAct(), run = useRun(), [add, setAdd] = useState(false), [label, setLabel] = useState(''), [amount, setAmount] = useState(''), [date, setDate] = useState(s.today), [cash, setCash] = useState(false)
   const share = r.byBarber.reduce((n, b) => n + b.commission, 0), list = s.expenses.filter(e => e.date >= from && e.date <= s.today).sort((a, b) => b.date.localeCompare(a.date)), unspent = s.giftCards.reduce((n, g) => n + g.balance, 0)
   const less = (n: number) => `\u2066−\u2069${money(n)}`, line = (name: string, n: number, minus?: boolean) => <div><dt>{name}</dt><dd className="num">{minus && n ? less(n) : money(n)}</dd></div>
   const taken = Object.values(r.byMethod).reduce((n, x) => n + x, 0)
@@ -54,8 +57,8 @@ function Statement({ r, from, money, reload }: { r: Report; from: string; money:
         <ul className="ranks">{(['cash', 'card', 'transfer'] as const).map(m => <li key={m}><span>{t(m)}</span><span className="num">{money(r.byMethod[m])}</span><i><motion.b initial={{ scaleX: 0 }} animate={{ scaleX: r.byMethod[m] / Math.max(1, taken) }} transition={{ duration: .5, ease }} /></i></li>)}</ul><p className="muted small">{t('howPaidNote')}</p>
         <h2 className="later">{t('cardsAll')}</h2><dl className="receipt">{line(t('sold'), r.giftSold)}{line(t('onGift'), r.giftUsed)}{line(t('giftOpen'), unspent)}</dl></section>
       <section><div className="row between"><h2>{t('expenses')}</h2><Button small kind="line" onClick={() => setAdd(true)}><Plus size={16} />{t('addExpense')}</Button></div>
-        {list.length ? <ul className="rows">{list.map(e => <li key={e.id} className="line still"><span className="grow"><b><bdi>{e.label}</bdi></b><small className="num">{i.date(e.date, { day: 'numeric', month: 'short' })}</small></span><span className="num">{money(e.amount)}</span><button type="button" className="icon-btn" disabled={drop.busy} aria-label={`${t('remove')}: ${e.label}`} onClick={() => drop('DELETE', 'owner/expenses/' + e.id).then(reload)}><Trash2 size={18} /></button></li>)}</ul> : <p className="empty">{t('noExpenses')}</p>}</section>
-      {add && <Sheet title={t('addExpense')} onClose={() => setAdd(false)}><form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('POST', 'owner/expenses', { date, amount: Number(amount), label }, t('saved')); await reload(); setAdd(false); setLabel(''); setAmount('') }) }}><Field label={t('expenseFor')} value={label} onChange={e => setLabel(e.target.value)} dir="auto" maxLength={60} required /><div className="grid2"><Field label={t('amount')} type="number" inputMode="numeric" min={1} value={amount} onChange={e => setAmount(e.target.value)} dir="ltr" required /><Field label={t('date')} type="date" max={s.today} value={date} onChange={e => setDate(e.target.value)} required /></div><div className="row end"><Button type="submit" busy={run.busy}>{t('save')}</Button></div></form></Sheet>}
+        {list.length ? <ul className="rows">{list.map(e => <li key={e.id} className="line still"><span className="grow"><b><bdi>{e.label}</bdi></b><small className="num">{i.date(e.date, { day: 'numeric', month: 'short' })}{e.cash && <>{t('comma')}{t('tillSpent')}</>}</small></span><span className="num">{money(e.amount)}</span><button type="button" className="icon-btn" disabled={drop.busy} aria-label={`${t('remove')}: ${e.label}`} onClick={() => drop('DELETE', 'owner/expenses/' + e.id).then(reload)}><Trash2 size={18} /></button></li>)}</ul> : <p className="empty">{t('noExpenses')}</p>}</section>
+      {add && <Sheet title={t('addExpense')} onClose={() => setAdd(false)}><form className="stack" onSubmit={e => { e.preventDefault(); void run(async () => { await act('POST', 'owner/expenses', { date, amount: Number(amount), label, cash }, t('saved')); await reload(); setAdd(false); setLabel(''); setAmount(''); setCash(false) }) }}><Field label={t('expenseFor')} value={label} onChange={e => setLabel(e.target.value)} dir="auto" maxLength={60} required /><div className="grid2"><Field label={t('amount')} type="number" inputMode="numeric" min={1} value={amount} onChange={e => setAmount(e.target.value)} dir="ltr" required /><Field label={t('date')} type="date" max={s.today} value={date} onChange={e => setDate(e.target.value)} required /></div><Toggle label={t('expenseCash')} on={cash} onChange={setCash} /><div className="row end"><Button type="submit" busy={run.busy}>{t('save')}</Button></div></form></Sheet>}
     </div>
   )
 }

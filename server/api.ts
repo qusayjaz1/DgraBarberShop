@@ -2,7 +2,7 @@ import type {
   AffectedBooking, Barber, Block, DateHours, Wedding, WeddingView, Offer, Package, Booking, BookedItem, Customer, CustomerBooking, Cut, Database, DayHours, Expense, GiftCard, Lang, Loyalty, Message, Pictures, PayMethod, Product, PublicConfig,
   QueueEntry, QueuePlace, Sale, Service, Session, Settings, StaffState, Style, TemplateKey,
 } from '../shared/types.ts'
-import type { BehindClient, CopyBooking, CopyMonth, OwnerPlan, ShopCopy } from '../shared/types.ts'
+import type { BehindClient, Closing, CopyBooking, CopyMonth, OwnerPlan, ShopCopy } from '../shared/types.ts'
 import { arts, onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
 import { addDays, daysBetween, isDate, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
@@ -15,6 +15,7 @@ import { canCheck, guideFor } from './guide.ts'
 import { asDone, visitWorth } from '../shared/prices.ts'
 import { isVia } from '../shared/via.ts'
 import { asksDeposit, BEHIND, behindOn, LATE, maySayLate, SOON } from '../shared/late.ts'
+import { changedSince, expectedIn, moneyOf, tillOf, toClose } from '../shared/till.ts'
 import { atQuiet, movedTo, quietOff, readQuiet, sum } from '../shared/quiet.ts'
 import { deliver, fill, fromTemplate, reachable, type Outgoing, type Sms } from './notify.ts'
 import { compose, customerTexts, deviceId, readSub, shopTitle, staffTexts, type NoteFacts, type Push, type PushNote, type PushSub, type Ring } from './push.ts'
@@ -998,6 +999,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       live, plan: owner ? plan : null, guide: owner ? guideFor(db) : null, packages: db.packages, weddings: db.weddings.filter(w => answers(db, session, w)),
       passes: db.giftCards.flatMap(g => g.pass?.left && g.customerId && (owner || people.has(g.customerId)) ? [{ code: g.code, customerId: g.customerId, serviceId: g.pass.serviceId, visits: g.pass.visits, left: g.pass.left }] : []),
       giftCards: owner ? db.giftCards : [], expenses: owner ? db.expenses.filter(e => e.date >= addDays(now.date, -100)) : [],
+      closings: owner ? (db.closings ?? []).filter(c => c.date >= addDays(now.date, -100)).map(c => ({ ...c, changed: c.date >= addDays(now.date, -7) && changedSince(db, c) })) : [], toClose: owner ? toClose(db, now) : '',
     }
   }
 
@@ -1072,10 +1074,26 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       const { db } = await loadDatabase(store), keys = [...await store.list('archive/'), ...await store.list('sales/')]
       return json({
         customers: db.customers.map(({ name, phone, visits, noShows, spent, stamps, firstAt, lastAt, note, blocked }) => ({ name, phone, visits, noShows, spent, stamps, firstAt, lastAt, note, blocked })),
-        bookings: db.bookings.map(brief), sales: db.sales, giftCards: db.giftCards, expenses: db.expenses, months: [...new Set(keys.map(k => k.slice(-7)))].sort(),
+        bookings: db.bookings.map(brief), sales: db.sales, giftCards: db.giftCards, expenses: db.expenses, closings: db.closings ?? [], months: [...new Set(keys.map(k => k.slice(-7)))].sort(),
       } satisfies ShopCopy)
     }
     if (route === 'PUT owner/settings') return json(await change(db => { applySettings(db.settings, body); return db.settings }))
+    if (route === 'GET owner/till') {
+      const { db } = await loadDatabase(store), date = url.searchParams.get('date'), now = at(db)
+      check(isDate(date) && date <= now.date && date >= addDays(now.date, -7), 400, 'time')
+      return json(tillOf(db, date, now))
+    }
+    const counted = path.match(/^owner\/till\/(\d{4}-\d\d-\d\d)$/)
+    if (counted && req.method === 'PUT') return json(await change(db => {
+      const now = at(db), date = counted[1], sum = (k: string) => { const n = within(body[k], 0, 1_000_000); check(n !== undefined, 400, 'amount'); return n }
+      check(isDate(date) && date <= now.date && date >= addDays(now.date, -7), 400, 'time')
+      const c: Closing = { date, at: clock().toISOString(), ...moneyOf(db, date), opening: sum('opening'), out: sum('out'), tipsIn: body.tipsIn !== false, expected: 0, counted: sum('counted'), left: sum('left'), note: str(body.note, 160) }
+      check(c.left <= c.counted, 400, 'tillLeft'); c.expected = expectedIn(c)
+      // Someone paid while the money was being counted, so the sum on the screen is no longer the right one.
+      check(body.expected === c.expected, 409, 'tillMoved')
+      db.closings = [...(db.closings ?? []).filter(x => x.date !== date), c].sort((a, b) => a.date.localeCompare(b.date))
+      return tillOf(db, date, now)
+    }))
     if (route === 'PUT owner/guide') return json(await change(db => {
       const what = canCheck(body.step) ? body.step : db.barbers.find(b => b.id === body.barberId)?.id
       check(what, 400, 'notFound'); db.checked = [...new Set([...(db.checked ?? []), what])]
@@ -1105,7 +1123,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     if (route === 'POST owner/images') return json({ url: await keepImage(body.data) }, 201)
     if (route === 'POST owner/photos') return json(await change(db => addPhoto(db, body.image, str(body.barberId, 20))), 201)
     if (route === 'POST owner/expenses') return json(await change(db => {
-      const e: Expense = { id: newId(), date: body.date, amount: int(body.amount, 0, 1_000_000, 0), label: str(body.label, 60) }
+      const e: Expense = { id: newId(), date: body.date, amount: int(body.amount, 0, 1_000_000, 0), label: str(body.label, 60), ...(body.cash === true && { cash: true }) }
       check(isDate(e.date), 400, 'time'); check(e.amount > 0, 400, 'amount'); check(e.label, 400, 'name')
       db.expenses.push(e)
       return e

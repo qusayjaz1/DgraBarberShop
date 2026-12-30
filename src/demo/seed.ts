@@ -1,3 +1,4 @@
+import { expectedIn, moneyOf } from '../../shared/till.ts'
 import type { Barber, Booking, Customer, Cut, Database, Directory, Named, Package, Product, Service, ShopEntry, ShopKind, ShopPlan, Style, Wedding } from '../../shared/types.ts'
 import { suggested } from '../../shared/plans.ts'
 import { addDays, shopNow, weekday } from '../../shared/time.ts'
@@ -164,6 +165,13 @@ export async function sampleDatabase(now: Date, midday = false, p: Profile = mai
   const soon = db.bookings.filter(b => b.date === today && b.status === 'booked' && b.start > minute && b.start < minute + 180).sort((x, y) => x.start - y.start)[0]
   if (soon) soon.late = 10
   db.bookings.filter(b => b.source === 'online').forEach((b, i) => { const via = ([undefined, 'google', 'instagram', 'google', 'poster', undefined, 'instagram', 'google', 'back', 'friend', 'card'] as const)[i % 11]; if (via) b.via = via })
+  // The till was counted on the last working days, once with a little missing.
+  db.expenses[db.expenses.findIndex(e => e.date === today)].cash = true
+  for (let back = 9; back >= 1; back--) {
+    const date = addDays(today, -back), m = moneyOf(db, date), c = { date, at: date + 'T18:30:00Z', ...m, opening: 200, tipsIn: false, out: 0, expected: 0, counted: 0, left: 200, note: back === 3 ? 'Small change' : '' }
+    if (!m.cash) continue
+    c.expected = expectedIn(c); c.counted = c.expected - (back === 3 ? 10 : 0); (db.closings ??= []).push(c)
+  }
   return db
 }
 
