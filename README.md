@@ -10,6 +10,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Point at a numbered haircut, choose how high the fade goes, then a barber and a time
 - Book for up to four people at once, one after another in the same chair
 - Join the walk-in queue from a phone and watch the place in line
+- Once booked, a barber pole turns one time and the ticket with the code comes out of it
 - Move, cancel or repeat a booking with the code and phone number, alone or for the whole group
 - Show the barber a picture of the cut, and find the cuts their barber saved, to book the same again
 - Pay less in the shop's quiet hours, and see the new price before moving a booking

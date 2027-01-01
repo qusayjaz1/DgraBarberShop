@@ -13,7 +13,7 @@ import { useI18n } from '../lib/i18n.tsx'
 import { carried, go, friendHere, handoff, keepVia, viaHere } from '../lib/router.ts'
 import { Area, Button, CutPic, ease, Face, Field, Select, useRun, useToast } from '../ui.tsx'
 import { BookingBell, Deposit } from './ahead.tsx'
-import { TicketCard, TimePicker, useRange, type Picked } from './parts.tsx'
+import { Roller, TicketCard, TimePicker, useRange, type Picked } from './parts.tsx'
 import { PicturePick } from './pictures.tsx'
 
 interface Guest { key: number; name: string; serviceId: string }
@@ -128,11 +128,11 @@ function Booked({ data, onChange, heading }: { data: CustomerBooking; onChange: 
   const i = useI18n(), { t } = i, { config: c } = useShop(), b = data.booking, all = data.party.length > 1 ? data.party : null, visit = { ...b, items: all ? all.flatMap(p => p.items) : b.items, start: Math.min(b.start, ...(all ?? []).map(p => p.start)), end: Math.max(b.end, ...(all ?? []).map(p => p.end)), price: all ? all.reduce((n, p) => n + p.price, 0) : b.price }, barber = i.of(c.barbers.find(x => x.id === b.barberId)), cal = calendarLinks(visit, i.text(c.settings, 'shopName'), i.names(visit.items), i.text(c.settings, 'address'), c.settings.timezone)
   return (
     <div className="wrap booked">
-      <div><h1 ref={heading} tabIndex={-1}>{t('booked')}</h1><p className="lead">{t('bookedText')}</p>
-        {data.party.length > 1 && <Party data={data} />}
-        <div className="row"><Button onClick={() => go('my', { code: b.code, phone: b.phone })}>{t('seeBooking')}</Button><a className="btn btn-line" href={cal.google} target="_blank" rel="noreferrer"><CalendarPlus size={18} />{t('googleCal')}</a>{!__DEMO__ && <a className="btn btn-line" href={cal.ics} download="booking.ics"><Download size={18} />{t('icsCal')}</a>}</div>
-        <Deposit data={data} onChange={onChange} /><BookingBell data={data} onChange={onChange} /></div>
-      <TicketCard fresh {...visit} people={data.party.filter(p => p.code !== b.code).map(p => p.name)} barber={barber} footer={<p className="muted">{t('payAtShop')}</p>} />
+      <div><div className="booked-say"><h1 ref={heading} tabIndex={-1}>{t('booked')}</h1><p className="lead">{t('bookedText')}</p>
+        {data.party.length > 1 && <Party data={data} />}<Deposit data={data} onChange={onChange} /></div>
+        <div className="booked-do"><div className="row"><Button onClick={() => go('my', { code: b.code, phone: b.phone })}>{t('seeBooking')}</Button><a className="btn btn-line" href={cal.google} target="_blank" rel="noreferrer"><CalendarPlus size={18} />{t('googleCal')}</a>{!__DEMO__ && <a className="btn btn-line" href={cal.ics} download="booking.ics"><Download size={18} />{t('icsCal')}</a>}</div>
+        <BookingBell data={data} onChange={onChange} /></div></div>
+      <Roller><TicketCard {...visit} people={data.party.filter(p => p.code !== b.code).map(p => p.name)} barber={barber} footer={<p className="muted">{t('payAtShop')}</p>} /></Roller>
     </div>
   )
 }

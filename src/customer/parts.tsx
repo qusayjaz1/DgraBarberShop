@@ -11,6 +11,7 @@ import { useI18n } from '../lib/i18n.tsx'
 import { Bell } from '../bell.tsx'
 import { tileOf } from '../heads.ts'
 import { Mark } from '../logo.tsx'
+import { Pole } from '../scene.tsx'
 import { Button, CutPic, ease, Field, useRun } from '../ui.tsx'
 import { Price } from './quiet.tsx'
 
@@ -27,13 +28,16 @@ export const useRange = () => {
   return (s: Service, team: PublicBarber[] = c.barbers) => { const r = priceRange(s, team), n = i.money(r.price, c.settings.currency); return { price: r.most > r.price ? i.t('fromPrice', { n }) : n, time: r.longest > r.duration ? i.t('minRange', { a: r.duration, b: r.longest }) : i.t('min', { n: r.duration }) } }
 }
 
+/** Right after booking: the pole lies down, turns once, and the ticket comes out from under it, the code first. It plays one time and then stands still. */
+export const Roller = ({ children }: { children: ReactNode }) => <div className="roller"><div className="roller-pole" aria-hidden="true"><Pole /></div>{children}</div>
+
 /** The tile you pointed at, taken off the wall. It fills in while you choose and carries the code once you are booked. */
-export function TicketCard({ items, cut, people = [], barber, date, start, end, price, from, code, name, footer, fresh }: {
-  items: Pick<BookedItem, 'name' | 'nameAr' | 'nameHe' | 'price' | 'full' | 'id'>[]; cut?: Pick<Cut, 'art' | 'photo' | 'fade' | 'name' | 'nameAr' | 'nameHe' | 'id'> | null; people?: string[]; barber?: string; date?: string; start?: number; end?: number; price: number; /** Someone else may ask more, and nobody is picked yet. */ from?: boolean; code?: string; name?: string; footer?: ReactNode; fresh?: boolean
+export function TicketCard({ items, cut, people = [], barber, date, start, end, price, from, code, name, footer }: {
+  items: Pick<BookedItem, 'name' | 'nameAr' | 'nameHe' | 'price' | 'full' | 'id'>[]; cut?: Pick<Cut, 'art' | 'photo' | 'fade' | 'name' | 'nameAr' | 'nameHe' | 'id'> | null; people?: string[]; barber?: string; date?: string; start?: number; end?: number; price: number; /** Someone else may ask more, and nobody is picked yet. */ from?: boolean; code?: string; name?: string; footer?: ReactNode
 }) {
   const i = useI18n(), { config } = useShop(), money = (n: number) => i.money(n, config.settings.currency), no = cut ? config.styles.findIndex(x => x.id === cut.id) + 1 : 0
   return (
-    <motion.article className={`ticket${code ? ' lit' : ''}`} initial={fresh ? { rotate: i.rtl ? 5 : -5, scale: .9, opacity: 0 } : false} animate={{ rotate: 0, scale: 1, opacity: 1 }} transition={{ duration: .5, ease }}>
+    <article className={`ticket${code ? ' lit' : ''}`}>
       <div className={cut ? 'ticket-pic' : 'ticket-pic bare'} style={cut ? { background: tileOf(cut.art) } : undefined}>{cut ? <motion.div key={cut.id} className="ticket-head" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: .3, ease }}><CutPic cut={cut} fade={cut.fade} /></motion.div> : <Mark size={56} />}{no > 0 && <b className="tile-no num">{no}</b>}</div>
       <div className="ticket-body">
         {!items.length ? <p className="muted">{i.t('emptyTicket')}</p> : <>
@@ -51,7 +55,7 @@ export function TicketCard({ items, cut, people = [], barber, date, start, end, 
         </>}
         {footer}
       </div>
-    </motion.article>
+    </article>
   )
 }
 

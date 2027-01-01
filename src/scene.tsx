@@ -17,7 +17,7 @@ const wound = (from: number, thick: number) => {
   return Array.from({ length: 20 }, (_, n) => n * 140 + from).map(y => `M${edge(y)}L${edge(y + thick, true)}Z`).join('')
 }
 const red = wound(0, 40), blue = wound(70, 40)
-const Pole = () => <div className="pole"><img src={cap} alt="" draggable={false} />
+export const Pole = () => <div className="pole"><img src={cap} alt="" draggable={false} />
   <div className="pole-glass"><div className="pole-core"><div className="pole-turn"><i><svg viewBox="0 0 100 100" preserveAspectRatio="xMinYMin meet"><path className="band-red" d={red} /><path className="band-blue" d={blue} /></svg></i></div><em /></div><b /></div>
   <img src={cap} alt="" draggable={false} /></div>
 /** Two clouds far off, three near. Each crosses the sky at its own height and speed, already on its way when the page opens. */
