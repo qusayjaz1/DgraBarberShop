@@ -247,6 +247,8 @@ select { appearance: none; padding-inline-end: 40px; background: var(--bg-field)
 .cards .line small { white-space: normal; overflow: visible }
 .sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .slot small { display: block; font-size: 13px; font-weight: 500; color: var(--brand) } .slot[aria-pressed=true] small { color: var(--on-chosen-soft) }
+.back-list, .back-list ul { list-style: none; margin: 0; padding: 0 } .back-list > li { border-block-end: 1px solid var(--line); padding-block: 4px } .back-list ul { max-block-size: 260px; overflow-y: auto; padding-block-end: 8px } .back-list ul label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-inline: 6px; cursor: pointer } .back-list ul input { inline-size: 20px; block-size: 20px; flex: none } .back-list small { text-align: end }
+.back-open { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 10px; border: 0; background: none; color: inherit; cursor: pointer } .back-open[aria-expanded=true] svg { transform: rotate(180deg) }
 .iftar { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px } .iftar li { display: flex; flex-wrap: wrap; gap: 2px 16px } .iftar li b { min-inline-size: 7ch }
 .quiet-row { min-inline-size: 0; margin: 0; border: 0 } .quiet-row .chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) } .quiet-row .chip { padding-inline: 4px } .quiet-times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end } .quiet-times > * { min-inline-size: 0 } .quiet-times .icon-btn { justify-self: end }
 .sticky.with-price { flex-wrap: wrap } .with-price .ahead { flex: 1 1 100%; background: var(--night) }

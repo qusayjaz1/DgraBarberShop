@@ -17,6 +17,7 @@ import { isVia } from '../shared/via.ts'
 import { asksDeposit, BEHIND, behindOn, LATE, maySayLate, SOON } from '../shared/late.ts'
 import { changedSince, expectedIn, moneyOf, tillOf, toClose } from '../shared/till.ts'
 import { goalOf } from '../shared/goal.ts'
+import { KINDS, type Kind, type Restored } from '../shared/restore.ts'
 import { atQuiet, movedTo, quietOff, readQuiet, sum } from '../shared/quiet.ts'
 import { deliver, fill, fromTemplate, reachable, type Outgoing, type Sms } from './notify.ts'
 import { compose, customerTexts, deviceId, readSub, shopTitle, staffTexts, type NoteFacts, type Push, type PushNote, type PushSub, type Ring } from './push.ts'
@@ -1063,6 +1064,93 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     if (gone.image.startsWith(pictures)) await store.delete('img/' + gone.image.slice(pictures.length))
   }
 
+  /** Puts back what the shop no longer has, from a file it made itself. The file was on somebody's computer, so every line is read as if a stranger wrote it. What is here now is never changed. */
+  async function bringBack(body: any, change: <T>(fn: (db: Database) => T | Promise<T>) => Promise<T>): Promise<Restored> {
+    const list = (k: Kind): any[] => Array.isArray(body[k]) ? body[k].map((x: unknown) => x && typeof x === 'object' ? x : {}) : []
+    check(KINDS.reduce((n, k) => n + list(k).length, 0) <= 500, 413, 'tooBig')
+    const fine = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{1,40}$/.test(v) && !(v in {}), sum = (v: unknown, most = 1_000_000) => { const n = within(v, 0, most); check(n !== undefined, 400, 'amount'); return n }, when = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(v) ? v : ''
+    const named = (x: any, max = 60) => { const id = x.id; check(fine(id) && str(x.name, max), 400, 'name'); return { id, name: str(x.name, max), nameAr: str(x.nameAr, max), nameHe: str(x.nameHe, max) } }
+    const goods = (v: any) => { check(Array.isArray(v) && v.length <= 24, 400, 'name'); return v }, money = (v: any): { amount: number; method: PayMethod } => ({ amount: sum(v.amount), method: payMethod(v.method) })
+    const kept = new Set<string>()
+    for (const x of [...list('barbers'), ...list('products'), ...list('styles')]) { const p = ownImage(x.photo); if (p && (inlineImages || await store.get('img/' + p.slice(pictures.length)))) kept.add(p) }
+    const photo = (v: unknown) => typeof v === 'string' && kept.has(v) ? v : ''
+    const visit = (db: Database, x: any): Booking => {
+      const start = sum(x.start, LATEST), end = sum(x.end, LATEST + 600), customerId = normalizePhone(str(x.phone, 30), db.settings.countryCode), known = !customerId || db.customers.some(c => c.id === customerId), p = x.payment
+      check(fine(x.id) && isDate(x.date) && end > start && (!x.barberId || fine(x.barberId)) && ['booked', 'inChair', 'done', 'noshow', 'cancelled'].includes(x.status), 400, 'time')
+      let code = randomCode(); while (db.bookings.some(b => b.code === code)) code = randomCode()
+      return {
+        id: x.id, code, ...(known ? { customerId, name: plainName(x.name) || '–', phone: str(x.phone, 30), note: str(x.note, 300) } : { customerId: '', name: '–', phone: '', note: '' }), lang: langOf(x.lang),
+        items: goods(x.items).map((i: any) => ({ ...named(i), price: sum(i.price), duration: sum(i.duration, 720), ...(within(i.full, 0, 1_000_000) && { full: sum(i.full) }) })), barberId: x.barberId || '', date: x.date, start, end, price: sum(x.price),
+        status: x.status === 'inChair' ? 'booked' : x.status, source: x.source === 'staff' || x.source === 'queue' ? x.source : 'online', createdAt: when(x.createdAt), reminded: false, reviewed: false, cancelledBy: x.cancelledBy === 'customer' || x.cancelledBy === 'staff' ? x.cancelledBy : '', cut: null,
+        payment: p ? { ...money(p), tip: sum(p.tip), free: p.free === true, ...(within(p.stamps, 1, 100) && { stamps: sum(p.stamps) }), ...(fine(p.gift?.code) && { gift: { code: p.gift.code, amount: sum(p.gift.amount), ...(p.gift.visit === true && { visit: true }) } }), ...(within(p.reward, 1, 1_000_000) && { reward: sum(p.reward) }) } : null,
+        ...(x.deposit && { deposit: { ...money(x.deposit), date: isDate(x.deposit.date) ? x.deposit.date : x.date } }), ...(fine(x.group) && { group: x.group }), ...(fine(x.series) && { series: x.series }),
+      }
+    }
+    const sold = (x: any): Sale => { check(fine(x.id) && isDate(x.date), 400, 'time'); return { id: x.id, date: x.date, createdAt: when(x.createdAt), items: goods(x.items).map((i: any) => ({ ...named(i), price: sum(i.price), cost: sum(i.cost), qty: sum(i.qty, 1000) })), ...money(x), barberId: fine(x.barberId) ? x.barberId : '', bookingId: fine(x.bookingId) ? x.bookingId : '' } }
+    const nameless = (b: Booking) => !b.customerId && b.name === '–' && !b.phone
+    let old: Booking[] = [], oldSales: Sale[] = []
+    const out = await change(db => {
+      const r: Restored = { added: 0, taken: 0, other: 0 }, now = at(db), edge = addDays(now.date, -KEEP_DAYS); old = []; oldSales = []
+      /** One line at a time: what makes no sense is counted and left out, and the rest goes on. */
+      const each = (k: Kind, one: (x: any) => boolean | void) => { for (const x of list(k)) { try { if (one(x) !== false) r.added++ } catch (e) { if (e instanceof HttpError && e.message === 'taken') r.taken++; else r.other++ } } }
+      const put = <T extends { id: string }>(k: Kind, to: T[], most: number, make: (x: any) => T) => each(k, x => { if (to.some(y => y.id === x.id)) return false; const made = make(x); check(to.length < most, 409, 'tooMany'); to.push(made) })
+      put('services', db.services, 300, x => { const visits = within(x.pack?.visits, 2, 20), price = within(x.pack?.price, 1, 1_000_000), duration = sum(x.duration, 480); check(duration >= 5, 400, 'time'); return { ...named(x), duration, price: sum(x.price), active: x.active === true, ...(visits && price && { pack: { visits, price } }) } })
+      put('barbers', db.barbers, 60, x => {
+        const texts = (k: string, max: number) => ({ [k]: str(x[k], max), [k + 'Ar']: str(x[k + 'Ar'], max), [k + 'He']: str(x[k + 'He'], max) }), goal = within(x.goal, 1, 1_000_000), own = x.own && typeof x.own === 'object' ? ownWork(db, x.own) : null
+        return { ...newBarber(), ...named(x, 40), ...texts('specialty', 60), ...texts('bio', 400), photo: photo(x.photo), active: x.active === true && (!plan?.barbers || db.barbers.filter(b => b.active).length < plan.barbers), commission: int(x.commission, 0, 100, 50), hours: cleanHours(x.hours), serviceIds: someServices(db, x.serviceIds), dates: cleanDates(x.dates, now.date), otherWeek: cleanHours(x.otherWeek), otherFrom: isDate(x.otherFrom) ? x.otherFrom : '', gap: int(x.gap, 0, 60, 0), paused: x.paused === true, ownsHours: x.ownsHours === true, anyHours: x.anyHours === true, weddings: x.weddings === true, ...(goal && { goal }), ...(own && { own }) } as Barber
+      })
+      each('customers', x => {
+        const id = normalizePhone(str(x.phone, 30), db.settings.countryCode), name = plainName(x.name); check(id && name, 400, 'phone')
+        if (db.customers.some(c => c.id === id)) return false
+        const code = str(x.friendCode, 10), rewards = (Array.isArray(x.rewards) ? x.rewards : []).filter((w: any) => fine(w?.id) && isDate(w.date) && within(w.amount, 1, 100000)).slice(0, 200).map((w: any) => ({ id: w.id, amount: sum(w.amount), date: w.date, ...(fine(w.used) && { used: w.used }) })), forgiven = within(x.forgiven, 1, 1000)
+        db.customers.push({ id, name, phone: str(x.phone, 30), note: str(x.note, 500), visits: sum(x.visits), noShows: sum(x.noShows), spent: sum(x.spent, 1e9), stamps: sum(x.stamps), firstAt: when(x.firstAt), lastAt: when(x.lastAt) || (isDate(x.lastAt) ? x.lastAt : ''), blocked: x.blocked === true, ...(forgiven && { forgiven }), ...(/^[A-Z0-9]{8}$/.test(code) && !db.customers.some(c => c.friendCode === code) && { friendCode: code }), ...(rewards.length && { rewards }) })
+      })
+      put('products', db.products, 100, x => ({ ...named(x), price: sum(x.price), cost: sum(x.cost), stock: sum(x.stock), lowAt: sum(x.lowAt), photo: photo(x.photo), active: x.active === true }))
+      put('styles', db.styles, 40, x => ({ ...named(x, 40), art: arts.includes(x.art) ? x.art : 'fade', photo: photo(x.photo), serviceId: fine(x.serviceId) ? x.serviceId : '', active: x.active === true })); tidyStyles(db)
+      put('packages', db.packages, 20, x => ({ ...named(x), text: str(x.text, 300), textAr: str(x.textAr, 300), textHe: str(x.textHe, 300), price: sum(x.price), people: Math.max(1, sum(x.people, 30)), extra: sum(x.extra), minutes: Math.max(10, sum(x.minutes, 720)), extraMinutes: sum(x.extraMinutes, 240), travel: sum(x.travel), deposit: sum(x.deposit), place: x.place === 'away' || x.place === 'both' ? x.place : 'shop', active: x.active === true }))
+      each('giftCards', x => {
+        const have = db.giftCards.find(g => g.id === x.id), customerId = fine(x.customerId) && db.customers.some(c => c.id === x.customerId) ? x.customerId as string : ''
+        // A card whose client was deleted lost its name. It gets it back with the client.
+        if (have) { if (have.customerId || have.name || !customerId) return false; have.customerId = customerId; have.name = plainName(x.name); return false }
+        const amount = sum(x.amount), balance = sum(x.balance), code = str(x.code, 12), visits = within(x.pass?.visits, 1, 100), left = within(x.pass?.left, 0, visits ?? 0)
+        check(fine(x.id) && isDate(x.date) && amount > 0 && balance <= amount && /^[A-Z0-9]{6,12}$/.test(code) && !db.giftCards.some(g => g.code === code) && (!x.pass || (visits && left !== undefined && fine(x.pass.serviceId))), 400, 'amount')
+        db.giftCards.push({ id: x.id, code, amount, balance, name: x.customerId && !customerId ? '' : plainName(x.name), method: payMethod(x.method), date: x.date, createdAt: when(x.createdAt), ...(typeof x.barberId === 'string' && { barberId: fine(x.barberId) ? x.barberId : '' }), ...(customerId && { customerId }), ...(x.pass && { pass: { serviceId: x.pass.serviceId, name: str(x.pass.name, 60), nameAr: str(x.pass.nameAr, 60), nameHe: str(x.pass.nameHe, 60), visits: visits!, left: left! } }), ...(Array.isArray(x.refunds) && { refunds: x.refunds.slice(0, 50).map((f: any) => { check(isDate(f?.date), 400, 'time'); return { date: f.date, ...money(f) } }) }) })
+      })
+      each('bookings', x => {
+        const b = visit(db, x), have = db.bookings.find(y => y.id === b.id)
+        if (have) { if (nameless(have) && b.customerId) Object.assign(have, { customerId: b.customerId, name: b.name, phone: b.phone, note: b.note }); return false }
+        if (b.date < edge) { old.push(b); return false }
+        if (b.status === 'booked' && (b.date > now.date || (b.date === now.date && b.end > now.minute))) check(db.barbers.some(y => y.id === b.barberId) && !busy(db, b.barberId, b.date).some(t => overlaps(t, b)), 409, 'taken')
+        db.bookings.push(b)
+      })
+      each('sales', x => {
+        const s = sold(x), from = s.bookingId && db.bookings.find(b => b.id === s.bookingId)
+        if (db.sales.some(y => y.id === s.id)) return false
+        check(!from || from.payment, 409, 'undone') // it was taken back together with that visit
+        if (s.date < edge) { oldSales.push(s); return false }
+        db.sales.push(s)
+      })
+      put('expenses', db.expenses, 100_000, x => { check(fine(x.id) && isDate(x.date) && sum(x.amount) > 0 && str(x.label, 60), 400, 'amount'); return { id: x.id, date: x.date, amount: sum(x.amount), label: str(x.label, 60), ...(x.cash === true && { cash: true }) } })
+      each('closings', x => {
+        check(isDate(x.date), 400, 'time'); if (db.closings?.some(c => c.date === x.date)) return false
+        const made: Closing = { date: x.date, at: when(x.at), opening: sum(x.opening), cash: sum(x.cash), tips: sum(x.tips), tipsIn: x.tipsIn === true, card: sum(x.card), transfer: sum(x.transfer), spent: sum(x.spent), out: sum(x.out), expected: Math.round(Number(x.expected)) || 0, counted: sum(x.counted), left: sum(x.left), note: str(x.note, 160) }
+        db.closings = [...db.closings ?? [], made].sort((a, b) => a.date.localeCompare(b.date))
+      })
+      return r
+    })
+    /** Months that were put away have a file each. */
+    const away = async <T extends { id: string; date: string }>(folder: string, lines: T[], same: (have: T, x: T) => void) => {
+      for (const month of new Set(lines.map(x => x.date.slice(0, 7)))) for (let saved = false, n = 0; !saved; out.added += saved ? n : 0) {
+        const found = await store.get<T[]>(folder + month), have = found?.value ?? []; n = 0
+        for (const x of lines.filter(x => x.date.startsWith(month))) { const y = have.find(h => h.id === x.id); if (y) same(y, x); else { have.push(x); n++ } }
+        saved = await store.set(folder + month, have, found?.etag ?? null)
+      }
+    }
+    await away('archive/', old, (have, b) => { if (nameless(have) && b.customerId) Object.assign(have, { customerId: b.customerId, name: b.name, phone: b.phone, note: b.note }) })
+    await away('sales/', oldSales, () => {})
+    return out
+  }
+
   async function ownerRoute(req: Request, path: string, url: URL, body: any, token: string): Promise<Response> {
     const route = `${req.method} ${path}`, one = path.match(/^owner\/(services|barbers|reviews|photos|customers|styles|products|expenses|gifts|packages)\/([\w-]+)$/)
     /** Re-checks the owner inside the write, so a session that was just revoked cannot slip one more change in. */
@@ -1071,14 +1159,16 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     // Everything the shop has written down, to keep somewhere else. Never PINs, keys, codes of bookings or phones for notifications.
     const month = path.match(/^owner\/copy(?:\/(\d{4}-\d\d))?$/)
     if (month && req.method === 'GET') {
-      const brief = ({ id, date, start, end, name, phone, items, barberId, price, status, source, note, payment, deposit }: Booking): CopyBooking => ({ id, date, start, end, name, phone, items, barberId, price, status, source, note, payment, deposit })
+      const brief = ({ id, date, start, end, name, phone, items, barberId, price, status, source, note, payment, deposit, lang, createdAt, cancelledBy, group, series }: Booking): CopyBooking => ({ id, date, start, end, name, phone, items, barberId, price, status, source, note, payment, deposit, lang, createdAt, cancelledBy, group, series })
       if (month[1]) return json({ bookings: ((await store.get<Booking[]>('archive/' + month[1]))?.value ?? []).map(brief), sales: (await store.get<Sale[]>('sales/' + month[1]))?.value ?? [] } satisfies CopyMonth)
       const { db } = await loadDatabase(store), keys = [...await store.list('archive/'), ...await store.list('sales/')]
       return json({
-        customers: db.customers.map(({ name, phone, visits, noShows, spent, stamps, firstAt, lastAt, note, blocked }) => ({ name, phone, visits, noShows, spent, stamps, firstAt, lastAt, note, blocked })),
+        customers: db.customers.map(({ name, phone, visits, noShows, spent, stamps, firstAt, lastAt, note, blocked, forgiven, friendCode, rewards }) => ({ name, phone, visits, noShows, spent, stamps, firstAt, lastAt, note, blocked, forgiven, friendCode, rewards })),
+        services: db.services, barbers: db.barbers.map(({ pinHash: _p, pinVersion: _v, behind: _b, ...b }) => b), products: db.products, styles: db.styles, packages: db.packages,
         bookings: db.bookings.map(brief), sales: db.sales, giftCards: db.giftCards, expenses: db.expenses, closings: db.closings ?? [], months: [...new Set(keys.map(k => k.slice(-7)))].sort(),
       } satisfies ShopCopy)
     }
+    if (route === 'POST owner/restore') return json(await bringBack(body, change))
     if (route === 'PUT owner/settings') return json(await change(db => { applySettings(db.settings, body); return db.settings }))
     if (route === 'GET owner/till') {
       const { db } = await loadDatabase(store), date = url.searchParams.get('date'), now = at(db)

@@ -220,10 +220,11 @@ export interface CustomerBooking {
 /** Someone whose visit starts later because the chair runs behind. `told` is whether their phone showed it. */
 export interface BehindClient { id: string; name: string; customerId: string; lang: Lang; start: number; told: boolean; /** The same words, in their language, to send by hand. */ text: string }
 /** What the owner can take away: every list, without anything that opens a door. */
-export type CopyBooking = Pick<Booking, 'id' | 'date' | 'start' | 'end' | 'name' | 'phone' | 'items' | 'barberId' | 'price' | 'status' | 'source' | 'note' | 'payment' | 'deposit'>
+export type CopyBooking = Pick<Booking, 'id' | 'date' | 'start' | 'end' | 'name' | 'phone' | 'items' | 'barberId' | 'price' | 'status' | 'source' | 'note' | 'payment' | 'deposit' | 'lang' | 'createdAt' | 'cancelledBy' | 'group' | 'series'>
 export interface CopyMonth { bookings: CopyBooking[]; sales: Sale[] }
 export interface ShopCopy extends CopyMonth {
-  customers: Pick<Customer, 'name' | 'phone' | 'visits' | 'noShows' | 'spent' | 'stamps' | 'firstAt' | 'lastAt' | 'note' | 'blocked'>[]
+  customers: Pick<Customer, 'name' | 'phone' | 'visits' | 'noShows' | 'spent' | 'stamps' | 'firstAt' | 'lastAt' | 'note' | 'blocked' | 'forgiven' | 'friendCode' | 'rewards'>[]
+  services: Service[]; barbers: Omit<Barber, 'pinHash' | 'pinVersion' | 'behind'>[]; products: Product[]; styles: Style[]; packages: Package[]
   giftCards: GiftCard[]; expenses: Expense[]; closings: Closing[]
   /** Older months, to be asked for one at a time so no answer gets too big. */
   months: string[]

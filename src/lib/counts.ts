@@ -21,5 +21,7 @@ export const counts: Partial<Record<Word, Record<Lang, Partial<Record<Intl.LDMLP
   packLine: { en: {}, ar: { two: 'زيارتان بـ {p}', many: '{n} زيارة بـ {p}', other: '{n} زيارة بـ {p}' }, he: {} },
   depositAfter: { en: { one: 'After 1 missed visit' }, ar: { one: 'بعد زيارة فائتة واحدة', two: 'بعد زيارتين فائتتين' }, he: { one: 'אחרי תור אחד שלא הגיעו אליו' } },
   tillOpen: { en: { one: '1 visit is not finished yet, so the sum can still change.' }, ar: { one: 'زيارة واحدة لم تُنهَ بعد، فقد يتغير المجموع.', two: 'زيارتان لم تُنهيا بعد، فقد يتغير المجموع.', many: '{n} زيارة لم تُنهَ بعد، فقد يتغير المجموع.', other: '{n} زيارة لم تُنهَ بعد، فقد يتغير المجموع.' }, he: { one: 'תור אחד עוד לא הסתיים, ולכן הסכום עוד יכול להשתנות.' } },
+  backTaken: { en: { one: '1 booking stayed out, because that chair is no longer free.' }, ar: { one: 'لم يُستعد حجز واحد لأن الكرسي لم يعد متاحاً.', two: 'لم يُستعد حجزان لأن الكرسي لم يعد متاحاً.', many: 'لم يُستعد {n} حجزاً لأن الكرسي لم يعد متاحاً.', other: 'لم يُستعد {n} حجز لأن الكرسي لم يعد متاحاً.' }, he: { one: 'תור אחד לא הוחזר, כי הכיסא כבר לא פנוי.' } },
+  backLeft: { en: { one: '1 line stayed out, because it no longer fits.' }, ar: { one: 'لم يُستعد سطر واحد لأنه لم يعد مناسباً.', two: 'لم يُستعد سطران لأنهما لم يعودا مناسبين.', many: 'لم يُستعد {n} سطراً لأنها لم تعد مناسبة.', other: 'لم يُستعد {n} سطر لأنها لم تعد مناسبة.' }, he: { one: 'שורה אחת לא הוחזרה, כי היא כבר לא מתאימה.' } },
   passLeft: { en: { one: '1 of {m} visits left' }, ar: {}, he: { one: 'נשאר ביקור אחד מתוך {m}' } },
 }

@@ -48,7 +48,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Ramadan hours for the whole month in one go: the dates come from the calendar, and each day has its break round its own iftar
 - Open after midnight, until six in the morning at the latest: a visit at 01:00 belongs to the evening before, and clients read the real date
 - A goal for the month for each barber, and what it takes a day to get there. The barber sees their own
-- A copy of the shop's data as one spreadsheet, for the owner only. It is for keeping and reading; it cannot be loaded back
+- A copy of the shop's data as one spreadsheet, for the owner only. The same file brings back what was deleted by mistake: clients, bookings, services, team, products, cuts, packages, cards, sales, expenses and closed days. It only adds what is missing. Settings, pictures and wedding requests are not in it, and a sale that comes back does not change the stock
 - What a client gets off for a friend who came
 - Haircut wall, products and stock, gift cards, services, prices, team, hours, reviews, photos, message texts
 - Links for Google and Instagram, and how many bookings came through each, through the poster, a friend, a picture card and after a reminder

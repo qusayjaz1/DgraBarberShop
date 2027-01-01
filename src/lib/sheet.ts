@@ -1,5 +1,7 @@
+import type { SavedCopy } from '../../shared/restore.ts'
+
 /** A spreadsheet file (.xlsx), written here so the shop's lists never pass through anybody else's service. */
-export interface Page { name: string; head: string[]; rows: (string | number)[][]; rtl?: boolean }
+export interface Page { name: string; /** Kept out of the reader's way. */ hidden?: boolean; head: string[]; rows: (string | number)[][]; rtl?: boolean }
 
 const bytes = (s: string) => new TextEncoder().encode(s)
 const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? n >>> 1 ^ 0xedb88320 : n >>> 1; return n >>> 0 })
@@ -40,9 +42,39 @@ export function workbook(pages: Page[]) {
   return zip([
     ['[Content_Types].xml', `${X}<Types xmlns="${PACK}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${pages.map((_, k) => `<Override PartName="/xl/worksheets/sheet${k + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
     ['_rels/.rels', `${X}<Relationships xmlns="${PACK}relationships"><Relationship Id="r1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml', `${X}<workbook ${MAIN} xmlns:r="${REL}"><sheets>${names.map((n, k) => `<sheet name="${n}" sheetId="${k + 1}" r:id="s${k + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/workbook.xml', `${X}<workbook ${MAIN} xmlns:r="${REL}"><sheets>${names.map((n, k) => `<sheet name="${n}" sheetId="${k + 1}"${pages[k].hidden ? ' state="hidden"' : ''} r:id="s${k + 1}"/>`).join('')}</sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${PACK}relationships">${pages.map((_, k) => `<Relationship Id="s${k + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${k + 1}.xml"/>`).join('')}<Relationship Id="st" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', `${X}<styleSheet ${MAIN}><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf xfId="0"/><xf fontId="1" applyFont="1" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
     ...pages.map((p, k): [string, string] => [`xl/worksheets/sheet${k + 1}.xml`, sheet(p)]),
   ])
+}
+
+/** One page of the file is for the app alone: everything again, squeezed, in cells no longer than a spreadsheet takes. Words people read would not be enough to build from. */
+const MARK = 'fadeline-copy:1:', CELL = 30_000
+const through = async (b: Uint8Array<ArrayBuffer>, by: GenericTransformStream) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(by as ReadableWritablePair<Uint8Array, Uint8Array>)).arrayBuffer())
+export async function writeBack(copy: SavedCopy): Promise<Page> {
+  const z = await through(bytes(JSON.stringify(copy)) as Uint8Array<ArrayBuffer>, new CompressionStream('gzip'))
+  let raw = ''; for (let k = 0; k < z.length; k += 8192) raw += String.fromCharCode(...z.subarray(k, k + 8192))
+  const text = btoa(raw), n = Math.ceil(text.length / CELL)
+  return { name: 'Fadeline', hidden: true, head: ['Fadeline'], rows: Array.from({ length: n }, (_, k) => [`${MARK}${k + 1}/${n}:${text.slice(k * CELL, (k + 1) * CELL)}`]) }
+}
+/** Reads that page again, also after a spreadsheet program saved the file its own way. Anything else is refused. */
+export async function readBack(file: Uint8Array<ArrayBuffer>): Promise<SavedCopy> {
+  try {
+    const v = new DataView(file.buffer, file.byteOffset, file.length); let end = file.length - 22
+    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--
+    const found = new Map<number, string>(); let of = 0
+    for (let at = v.getUint32(end + 16, true), k = v.getUint16(end + 10, true); k > 0; k--) {
+      const size = v.getUint32(at + 20, true), n = v.getUint16(at + 28, true), from = v.getUint32(at + 42, true), name = new TextDecoder().decode(file.subarray(at + 46, at + 46 + n))
+      if (/^xl\/(worksheets\/[^/]+|sharedStrings)\.xml$/i.test(name)) {
+        const start = from + 30 + v.getUint16(from + 26, true) + v.getUint16(from + 28, true), part = file.slice(start, start + size), text = new TextDecoder().decode(v.getUint16(at + 10, true) ? await through(part, new DecompressionStream('deflate-raw')) : part)
+        for (const m of text.matchAll(/fadeline-copy:1:(\d+)\/(\d+):([A-Za-z0-9+/=]+)/g)) { found.set(Number(m[1]), m[3]); of = Number(m[2]) }
+      }
+      at += 46 + n + v.getUint16(at + 30, true) + v.getUint16(at + 32, true)
+    }
+    if (!of || found.size !== of) throw 0
+    const text = atob(Array.from({ length: of }, (_, k) => found.get(k + 1)!).join('')), copy = JSON.parse(new TextDecoder().decode(await through(Uint8Array.from(text, c => c.charCodeAt(0)), new DecompressionStream('gzip')))) as SavedCopy
+    if (copy.v !== 1 || !Array.isArray(copy.data?.bookings)) throw 0
+    return copy
+  } catch { throw new Error('copyBad') }
 }
