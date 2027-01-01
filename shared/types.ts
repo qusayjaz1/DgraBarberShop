@@ -64,9 +64,11 @@ export interface Barber extends Named {
   weddings: boolean
   /** How many minutes this chair runs behind, said by hand and true for that day only. */
   behind?: { date: string; minutes: number }
+  /** What the owner hopes this chair brings in a month, tips apart. */
+  goal?: number
   pinHash: string; pinVersion: number
 }
-export type PublicBarber = Omit<Barber, 'pinHash' | 'pinVersion' | 'commission' | 'ownsHours' | 'behind'>
+export type PublicBarber = Omit<Barber, 'pinHash' | 'pinVersion' | 'commission' | 'ownsHours' | 'behind' | 'goal'>
 export type StaffBarber = Omit<Barber, 'pinHash'> & { hasPin: boolean }
 
 export type BookingStatus = 'booked' | 'inChair' | 'done' | 'noshow' | 'cancelled'
@@ -229,6 +231,8 @@ export interface ShopCopy extends CopyMonth {
 export interface QueuePlace { code: string; status: QueueEntry['status']; ahead: number; minutes: number; name: string }
 
 export interface Session { role: 'owner' | 'barber'; barberId: string; name: string }
+/** `days` is how many are left to work this month, today included, and `perDay` what each of them would have to bring. */
+export interface Goal { barberId: string; goal: number; made: number; left: number; days: number; perDay: number }
 export interface StaffState {
   session: Session; settings: Settings; services: Service[]; barbers: StaffBarber[]
   bookings: Booking[]; blocks: Block[]; queue: QueueEntry[]; waitlist: WaitEntry[]; customers: Customer[]
@@ -237,6 +241,8 @@ export interface StaffState {
   packages: Package[]; weddings: Wedding[]; live: boolean; plan: OwnerPlan | null
   /** Days that were counted, and the day that waits for it. Owner only. */
   closings: (Closing & { changed: boolean })[]; toClose: string
+  /** How the month goes for everyone who has a goal. A barber only gets their own. */
+  goals: Goal[]
   /** Owner only, and nothing once everything is filled in. */
   guide: Guide | null
 }

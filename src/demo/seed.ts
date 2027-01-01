@@ -165,6 +165,8 @@ export async function sampleDatabase(now: Date, midday = false, p: Profile = mai
   const soon = db.bookings.filter(b => b.date === today && b.status === 'booked' && b.start > minute && b.start < minute + 180).sort((x, y) => x.start - y.start)[0]
   if (soon) soon.late = 10
   db.bookings.filter(b => b.source === 'online').forEach((b, i) => { const via = ([undefined, 'google', 'instagram', 'google', 'poster', undefined, 'instagram', 'google', 'back', 'friend', 'card'] as const)[i % 11]; if (via) b.via = via })
+  // Goals for the month for two of the team. They show from the first finished visit on.
+  db.barbers.slice(0, 2).forEach((b, k) => { b.goal = [16000, 14000][k] })
   // The till was counted on the last working days, once with a little missing.
   db.expenses[db.expenses.findIndex(e => e.date === today)].cash = true
   for (let back = 9; back >= 1; back--) {

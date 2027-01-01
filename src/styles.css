@@ -56,6 +56,8 @@ a { color: inherit; text-underline-offset: 3px } button, input, select, textarea
 .covered .scene, .covered main, .covered header { visibility: hidden }
 .opening main, .opening main * { animation-play-state: paused !important }
 @media (max-width: 860px) { .pole { inset-inline-start: 87%; inline-size: 22vw; inset-block: 13% 26% } .thing-1 { inset-inline-start: 6%; inset-block-start: 38%; inline-size: 21vw } .thing-2 { inset-inline-start: 52%; inset-block-start: 40%; inline-size: 9vw } .thing-3 { inset-inline-start: 32%; inset-block-start: 40%; inline-size: 17vw } }
+/* Closed: the lamp in the pole is down and it stands still, as the real one does. Only ever darker and slower than open. */
+.scene:has(~ * .poster.shut) { .pole::before { opacity: .3 } .pole em { background-color: rgb(13 16 36 / .58) } .pole-core .pole-turn svg { animation-play-state: paused } }
 /* A shop's own page has its haircuts where the pole would be, so a slim one stands between them and the headline. */
 @media (min-width: 1200px) { .scene:has(~ * .poster) .pole { inset-inline-start: calc(50% - 150px); inline-size: 100px } }
 /* At the desk it stands upright behind the side bar, out of the way of the numbers. */

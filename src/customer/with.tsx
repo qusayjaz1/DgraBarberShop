@@ -23,7 +23,7 @@ export function With({ b }: { b: PublicBarber }) {
           <p className="lead">{i.text(b, 'specialty')}</p>
           {stars?.count > 0 && <p className="row"><Stars n={Math.round(stars.average)} /><span className="muted">{t('reviewsCount', { a: stars.average, n: stars.count })}</span></p>}
           {i.text(b, 'bio') && <p className="chair-bio">{i.text(b, 'bio')}</p>}
-          <p className="num">{b.paused ? t('pausedNow', { n: name }) : free ? <>{t('nextFree')} <b>{dayName(free.date)} <bdi>{hhmm(free.start)}</bdi></b></> : t('noFree')}</p>
+          <p className="num">{b.paused ? t('pausedNow', { n: name }) : free ? <>{t('nextFree')} <b>{dayName(free.date, undefined, free.start)} <bdi>{hhmm(free.start)}</bdi></b></> : t('noFree')}</p>
           <div className="row"><Button disabled={!free || !c.live} onClick={() => go('book', { barberId: b.id })}>{t('bookWith', { n: name })}</Button>{b.weddings && c.packages.length > 0 && <Button kind="line" onClick={() => go('weddings', { barberId: b.id })}>{t('askWedding')}</Button>}</div>
         </div>
       </section>

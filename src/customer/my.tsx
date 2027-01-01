@@ -40,7 +40,7 @@ export function My() {
 }
 function MineRow({ m, onOpen }: { m: CustomerBooking; onOpen: () => void }) {
   const i = useI18n(), b = m.booking
-  return <button type="button" className="choice" onClick={onOpen}>{b.cut && <span className="mini-tile" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span>}<span className="grow"><b>{i.names(b.items)}</b><small className="muted num">{i.date(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{i.time(b.start)}</bdi></small></span><Status s={b.status} /></button>
+  return <button type="button" className="choice" onClick={onOpen}>{b.cut && <span className="mini-tile" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span>}<span className="grow"><b>{i.names(b.items)}</b><small className="muted num">{i.day(b.date, b.start, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{i.time(b.start)}</bdi></small></span><Status s={b.status} /></button>
 }
 export const Status = ({ s }: { s: CustomerBooking['booking']['status'] }) => { const { t } = useI18n(); return <span className={`status status-${s}`}>{t(`st_${s}`)}</span> }
 

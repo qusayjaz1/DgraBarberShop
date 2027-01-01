@@ -2,7 +2,8 @@ import { MessageCircle, Phone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Booking, GiftCard, PayMethod } from '../../shared/types.ts'
 import { visitWorth } from '../../shared/prices.ts'
-import { hhmm, minutes } from '../../shared/time.ts'
+import { hhmm } from '../../shared/time.ts'
+import { NightNote, useWorkMinute } from './night.tsx'
 import { api } from '../lib/api.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Status } from '../customer/my.tsx'
@@ -21,7 +22,7 @@ function Body({ b, onClose }: { b: Booking; onClose: () => void }) {
   const i = useI18n(), { t } = i, { s, owner } = useStaff(), act = useAct(), every = s.settings.loyaltyEvery, c = s.customers.find(x => x.id === b.customerId), money = (n: number) => i.money(n, s.settings.currency)
   const [view, setView] = useState<'' | 'pay' | 'move' | 'deposit'>(b.status === 'inChair' ? 'pay' : ''), [past, setPast] = useState<Booking[] | null>(null), [note, setNote] = useState(c?.note ?? '')
   const [amount, setAmount] = useState(String(b.price)), [tip, setTip] = useState(''), [method, setMethod] = useState<PayMethod>('cash'), [free, setFree] = useState(false), [basket, setBasket] = useState<Basket>({}), [code, setCode] = useState(''), [card, setCard] = useState<Pick<GiftCard, 'code' | 'balance' | 'pass'> | null>(null), [ending, setEnding] = useState(false), brought = c?.rewards?.find(r => !r.used), [thanks, setThanks] = useState(true)
-  const [date, setDate] = useState(b.date), [time, setTime] = useState(hhmm(b.start)), [barberId, setBarber] = useState(b.barberId)
+  const [date, setDate] = useState(b.date), [time, setTime] = useState(hhmm(b.start)), [barberId, setBarber] = useState(b.barberId), moveTo = useWorkMinute()(date, barberId, time, b)
   useEffect(() => { if (b.customerId) api<Booking[]>('GET', 'staff/customers/' + b.customerId).then(l => setPast(l.filter(x => x.id !== b.id && x.status === 'done'))).catch(() => setPast([])) }, [b.customerId, b.id])
   const go = (body: object, said?: string, stay?: boolean) => act('POST', 'staff/bookings/' + b.id, body, said).then(ok => { if (ok && !stay) onClose(); return ok })
   const paid = b.deposit?.amount ?? 0, onPass = !free && card?.pass ? b.items.find(x => x.id === card.pass!.serviceId) : undefined, worth = card ? visitWorth(card) : 0
@@ -47,7 +48,7 @@ function Body({ b, onClose }: { b: Booking; onClose: () => void }) {
   }
   return (
     <Sheet title={b.name} onClose={onClose}>
-      <div className="bs-top">{b.cut && <span className="bs-cut" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span>}<p className="grow"><b className="num">{i.date(b.date, { weekday: 'short', day: 'numeric', month: 'short' })}{t('comma')}<bdi dir="ltr">{i.time(b.start)}–{i.time(b.end)}</bdi></b><br />{i.names(b.items)}{b.items.some(x => x.full) && <>{t('comma')}{t('quietHour')}</>}{t('comma')}{i.of(s.barbers.find(x => x.id === b.barberId))}{b.cut && <><br />{t('cutWanted')}: {i.of(b.cut)}{b.cut.fade && <>{t('comma')}{t(b.cut.fade)}</>}</>}{b.series && <><br />{t('standing')}</>}{others.length > 0 && <><br />{t('people')}: {others.map((x, k) => <span key={x.id}>{k > 0 && t('comma')}<bdi>{x.name}</bdi></span>)}</>}</p><Status s={b.status} /></div>
+      <div className="bs-top">{b.cut && <span className="bs-cut" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span>}<p className="grow"><b className="num">{i.day(b.date, b.start, { weekday: 'short', day: 'numeric', month: 'short' })}{t('comma')}<bdi dir="ltr">{i.time(b.start)}–{i.time(b.end)}</bdi></b><br />{i.names(b.items)}{b.items.some(x => x.full) && <>{t('comma')}{t('quietHour')}</>}{t('comma')}{i.of(s.barbers.find(x => x.id === b.barberId))}{b.cut && <><br />{t('cutWanted')}: {i.of(b.cut)}{b.cut.fade && <>{t('comma')}{t(b.cut.fade)}</>}</>}{b.series && <><br />{t('standing')}</>}{others.length > 0 && <><br />{t('people')}: {others.map((x, k) => <span key={x.id}>{k > 0 && t('comma')}<bdi>{x.name}</bdi></span>)}</>}</p><Status s={b.status} /></div>
       {b.status === 'booked' && !!b.late && <p className="notice">{t('lateSays', { n: b.late })}</p>}
       {b.note && <p className="note"><bdi>{b.note}</bdi></p>}
       {wedding && <p className="note">{t('weddings')}{t('comma')}{t('nPeople', { n: wedding.people })}{t('comma')}{t('readyBy')} <bdi className="num">{hhmm(wedding.ready)}</bdi>{wedding.address && <>{t('comma')}<bdi>{wedding.address}</bdi></>}</p>}
@@ -58,8 +59,8 @@ function Body({ b, onClose }: { b: Booking; onClose: () => void }) {
       <ClientPictures customerId={b.customerId} b={b} />
       {b.status === 'booked' && view === '' && <div className="row"><Button busy={act.busy} onClick={() => go({ action: 'start' })}>{t('start')}</Button><Button kind="line" onClick={() => setView('pay')}>{t('finish')}</Button><Button kind="line" onClick={() => setView('move')}>{t('move')}</Button>{!b.deposit && !b.due && (wedding || b.price >= 200) && <Button kind="line" onClick={() => setView('deposit')}>{t('takeDeposit')}</Button>}<Button kind="line" busy={act.busy} onClick={() => go({ action: 'noshow' })}>{t('noShow')}</Button><Button kind="quiet" className="bad" busy={act.busy} onClick={() => more ? setEnding(true) : go({ action: 'cancel' }, t('cancelled'))}>{t('cancelBooking')}</Button></div>}
       {view === 'deposit' && b.status === 'booked' && !b.deposit && <form className="panel stack" onSubmit={e => e.preventDefault()}><h3>{t('takeDeposit')}</h3><Field label={t('amount')} type="number" inputMode="numeric" min={1} max={b.price} required dir="ltr" value={ahead} onChange={e => setAhead(e.target.value)} /><PayWith value={method} onChange={setMethod} /><SlidePay amount={money(Number(ahead) || 0)} busy={act.busy} disabled={!Number(ahead)} onPay={() => go({ action: 'deposit', amount: Number(ahead), method }, t('saved'), true).then(ok => { if (ok) setView(''); return ok })} /><div><Button kind="line" onClick={() => setView('')}>{t('back')}</Button></div></form>}
-      {view === 'move' && <form className="panel stack" onSubmit={e => { e.preventDefault(); void go({ action: 'move', date, start: minutes(time), barberId }, t('moved')) }}>
-        <div className="grid2"><Field label={t('date')} type="date" value={date} onChange={e => setDate(e.target.value)} required /><Field label={t('time')} type="time" step={300} value={time} onChange={e => setTime(e.target.value)} required />{owner && <Select label={t('barber')} value={barberId} onChange={setBarber} options={s.barbers.filter(x => x.active).map(x => ({ value: x.id, label: i.of(x) }))} />}</div>
+      {view === 'move' && <form className="panel stack" onSubmit={e => { e.preventDefault(); void go({ action: 'move', date, start: moveTo, barberId }, t('moved')) }}>
+        <div className="grid2"><Field label={t('date')} type="date" value={date} onChange={e => setDate(e.target.value)} required /><Field label={t('time')} type="time" step={300} value={time} onChange={e => setTime(e.target.value)} required />{owner && <Select label={t('barber')} value={barberId} onChange={setBarber} options={s.barbers.filter(x => x.active).map(x => ({ value: x.id, label: i.of(x) }))} />}</div><NightNote date={date} start={moveTo} />
         <div className="row end"><Button kind="line" onClick={() => setView('')}>{t('back')}</Button><Button type="submit" busy={act.busy}>{t('move')}</Button></div></form>}
       {view === 'pay' && (b.status === 'inChair' || b.status === 'booked') && <form className="panel stack" onSubmit={e => e.preventDefault()}>
         <h3>{t('checkout')}</h3>

@@ -1,6 +1,6 @@
 import type { Booking, Database, Lang, Message } from '../shared/types.ts'
 import { say } from '../shared/lang.ts'
-import { formatDate, hhmm } from '../shared/time.ts'
+import { formatDate, hhmm, realDay } from '../shared/time.ts'
 import type { Store } from './store.ts'
 
 /** Where one phone takes its notifications, as the browser gives it. */
@@ -116,7 +116,7 @@ export const staffTexts: Record<Ring, { title: Text; body: Text }> = {
 export type NoteFacts = { name?: string; /** Minutes. */ n?: number } & Partial<Pick<Booking, 'date' | 'start' | 'barberId' | 'items'>>
 export function compose(db: Database, t: string, f: NoteFacts, lang: Lang) {
   const values: Record<string, string> = {
-    name: f.name ?? '', date: f.date ? formatDate(f.date, lang) : '', time: f.start === undefined ? '' : hhmm(f.start), n: String(f.n ?? ''), later: f.start === undefined ? '' : hhmm(f.start + (f.n ?? 0)), barber: say(db.barbers.find(b => b.id === f.barberId), 'name', lang),
+    name: f.name ?? '', date: f.date ? formatDate(realDay(f.date, f.start ?? 0).date, lang) : '', time: f.start === undefined ? '' : hhmm(f.start), n: String(f.n ?? ''), later: f.start === undefined ? '' : hhmm(f.start + (f.n ?? 0)), barber: say(db.barbers.find(b => b.id === f.barberId), 'name', lang),
     service: (f.items ?? []).map(i => say(i, 'name', lang)).join(' + '),
   }
   return t.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '')

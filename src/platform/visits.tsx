@@ -29,7 +29,7 @@ export function Visits() {
       {!list ? <p className="empty">{t('loading')}</p> : list.length ? <ul className="choices">{list.map(({ ticket, booking: b, wedding: w }) => { const shop = shops.find(x => x.id === (ticket.shop || 'main')); return (
         <li key={ticket.code}><button type="button" className="choice" onClick={() => go(w ? 'weddings' : 'my', { code: ticket.code, phone: ticket.phone }, { shop: ticket.shop || 'main' })}>
           {b?.cut && <span className="mini-tile" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span>}
-          <span className="grow"><b>{b ? i.names(b.items) : i.of(w!.pack)}</b><small className="muted num">{shop && <>{i.of(shop)}{t('comma')}</>}{i.date((b ?? w)!.date, { weekday: 'short', day: 'numeric', month: 'short' })}{b && <> <bdi>{i.time(b.start)}</bdi></>}</small></span>
+          <span className="grow"><b>{b ? i.names(b.items) : i.of(w!.pack)}</b><small className="muted num">{shop && <>{i.of(shop)}{t('comma')}</>}{i.day((b ?? w)!.date, b?.start ?? 0, { weekday: 'short', day: 'numeric', month: 'short' })}{b && <> <bdi>{i.time(b.start)}</bdi></>}</small></span>
           {b ? <Status s={b.status} /> : <WeddingStatus s={w!.status} />}<ArrowRight size={18} className="flip" /></button></li>
       ) })}</ul> : <p>{t('noVisits')}</p>}
       <div className="row"><Button onClick={() => go('shops')}>{t('findShop')}</Button></div>

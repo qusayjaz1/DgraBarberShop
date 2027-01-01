@@ -3,7 +3,7 @@ import { Ban, CalendarPlus, Hourglass, UserPlus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Booking, QueueEntry, StaffBarber } from '../../shared/types.ts'
 import { behindOn } from '../../shared/late.ts'
-import { dayFor } from '../../shared/slots.ts'
+import { blocked, dayFor } from '../../shared/slots.ts'
 import { weekday } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Status } from '../customer/my.tsx'
@@ -14,6 +14,7 @@ import { Button, CutPic, ease, Face, Rolling, Sheet } from '../ui.tsx'
 import { BehindSheet } from './behind.tsx'
 import { GuideCard } from './guide.tsx'
 import { AddSheet, type AddKind } from './add-sheet.tsx'
+import { GoalCard } from './goal.tsx'
 import { TillCard } from './till.tsx'
 import { useAct, useStaff } from './state.tsx'
 
@@ -35,6 +36,7 @@ export function Today() {
       {ask && <BellRow bell={bell} why="bellStaff" onLater={() => { remembered.set('bell-later', '1'); setLater(true) }} />}
       {check.length > 0 && <section className="stack"><h2>{t('dueToCheck')}</h2><ul className="rows">{check.map(b => <Row key={b.id} b={b} day />)}</ul></section>}
       <Board team={team} list={list} />
+      <GoalCard />
       <div className="today-cols">
         <section><h2>{t('upNext')}</h2>{next.length ? <ul className="rows">{next.slice(0, 8).map(b => <Row key={b.id} b={b} />)}</ul> : <p className="empty">{t('noBookings')}</p>}
           {past.length > 0 && <><h2 className="later">{t('earlier')}</h2><ul className="rows">{past.map(b => <Row key={b.id} b={b} />)}</ul></>}</section>
@@ -50,7 +52,7 @@ export function Today() {
 const HOUR = 148
 /** The day as one lane per chair, with the hours running along it and a red line at now. */
 function Board({ team, list }: { team: StaffBarber[]; list: Booking[] }) {
-  const i = useI18n(), { t } = i, { s, open } = useStaff(), box = useRef<HTMLDivElement>(null), day = s.settings.dates.find(d => d.date === s.today) ?? s.settings.hours[weekday(s.today)], open24 = team.map(b => dayFor(s, b, s.today)).filter(h => h !== null), blocks = s.blocks.filter(b => b.date === s.today)
+  const i = useI18n(), { t } = i, { s, open } = useStaff(), box = useRef<HTMLDivElement>(null), day = s.settings.dates.find(d => d.date === s.today) ?? s.settings.hours[weekday(s.today)], open24 = team.map(b => dayFor(s, b, s.today)).filter(h => h !== null), blocks = s.blocks.filter(b => b.date === s.today).map(blocked)
   const first = Math.floor(Math.min(day.closed ? 540 : day.open, ...open24.map(h => h.start), ...list.map(b => b.start)) / 60), last = Math.ceil(Math.max(day.closed ? 1080 : day.close, ...open24.map(h => h.end), ...list.map(b => b.end)) / 60)
   const x = (m: number) => (Math.min(last * 60, Math.max(first * 60, m)) - first * 60) / 60 * HOUR, now = s.now >= first * 60 && s.now <= last * 60
   useEffect(() => { box.current?.scrollTo({ left: (i.rtl ? -1 : 1) * Math.max(0, x(s.now) - 120) }) }, [i.rtl])
@@ -89,7 +91,7 @@ export function Row({ b, day }: { b: Booking; day?: boolean }) {
   const i = useI18n(), { t } = i, { s, owner, open } = useStaff(), late = b.status === 'booked' && b.date === s.today && b.start + 5 < s.now
   return (
     <motion.li layout="position" transition={{ duration: .25, ease }}><button type="button" className="line" onClick={() => open(b)}>
-      <span className="line-time num">{day && <small>{i.date(b.date, { day: 'numeric', month: 'short' })}</small>}{i.time(b.start)}</span>
+      <span className="line-time num">{day && <small>{i.day(b.date, b.start, { day: 'numeric', month: 'short' })}</small>}{i.time(b.start)}</span>
       {b.cut ? <span className="mini-tile" style={{ background: tileOf(b.cut.art) }}><CutPic cut={b.cut} fade={b.cut.fade} /></span> : <span className="mini-tile" />}
       <span className="grow"><b><bdi>{b.name}</bdi></b><small>{i.names(b.items)}{owner && <>{t('comma')}{i.of(s.barbers.find(x => x.id === b.barberId))}</>}</small></span>
       {b.payment ? <span className="num">{i.money(b.payment.amount, s.settings.currency)}</span> : b.status === 'booked' && b.late ? <span className="status status-noshow num">{t('lateBadge', { n: b.late })}</span> : late ? <span className="status status-noshow">{t('late')}</span> : b.status === 'booked' && b.due && !b.deposit ? <span className="status">{t(b.saidPaid ? 'dueBadgeCheck' : 'dueBadge')}</span> : b.status !== 'booked' && <Status s={b.status} />}

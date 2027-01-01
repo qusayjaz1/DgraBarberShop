@@ -45,7 +45,7 @@ export function Earlier(props: Props & { onTaken: () => void }) {
   const price = sum(movedTo(b.items, quietOff(s, e.date, e.start), d?.state === 'paid' ? d.amount : 0)), money = (n: number) => i.money(n, s.currency)
   return (
     <section className="panel stack ahead" aria-label={t('soonerTitle')}><h2>{t('soonerTitle')}</h2>
-      <p className="lead num">{i.date(e.date, { weekday: 'long', day: 'numeric', month: 'long' })}{t('comma')}<bdi>{i.time(e.start)}</bdi></p>{price !== b.price && <p>{t('newPrice', { n: money(price), m: money(b.price) })}</p>}
+      <p className="lead num">{i.day(e.date, e.start, { weekday: 'long', day: 'numeric', month: 'long' })}{t('comma')}<bdi>{i.time(e.start)}</bdi></p>{price !== b.price && <p>{t('newPrice', { n: money(price), m: money(b.price) })}</p>}
       <div className="row"><Button busy={run.busy} onClick={() => run(async () => { await mine('move', { ...e, barberId: b.barberId, price }); props.onTaken() })}>{t('soonerTake')}</Button></div></section>
   )
 }

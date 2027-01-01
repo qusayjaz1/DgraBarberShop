@@ -1,6 +1,6 @@
 import type { Booking, Database, Lang, Message, TemplateKey } from '../shared/types.ts'
 import { langs, say } from '../shared/lang.ts'
-import { formatDate, hhmm } from '../shared/time.ts'
+import { formatDate, hhmm, realDay } from '../shared/time.ts'
 import { newId } from './db.ts'
 import { compose, customerTexts } from './push.ts'
 
@@ -43,7 +43,7 @@ export function fill(db: Database, template: string, f: Facts, link: string) {
   const barber = db.barbers.find(b => b.id === f.barberId)
   const values: Record<string, string> = {
     shop: say(db.settings, 'shopName', f.lang), name: f.name, link,
-    date: f.date ? formatDate(f.date, f.lang) + (f.andLater ? andLater[f.lang] : '') : '', time: f.start === undefined ? '' : hhmm(f.start),
+    date: f.date ? formatDate(realDay(f.date, f.start ?? 0).date, f.lang) + (f.andLater ? andLater[f.lang] : '') : '', time: f.start === undefined ? '' : hhmm(f.start),
     barber: say(barber, 'name', f.lang), service: (f.items ?? []).map(i => say(i, 'name', f.lang)).join(' + '), code: f.code ?? '',
   }
   return template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '')

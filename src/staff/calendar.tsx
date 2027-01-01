@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Booking } from '../../shared/types.ts'
 import { addDays, weekday } from '../../shared/time.ts'
-import { dayFor, overlaps } from '../../shared/slots.ts'
+import { blocked, dayFor, overlaps } from '../../shared/slots.ts'
 import { dropStart, follow, tick } from '../lib/drag.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { Button, Confirm, Face, Sheet, useToast } from '../ui.tsx'
@@ -15,7 +15,7 @@ interface Air { b: Booking; date: string; barberId: string; start: number; taken
 export function Calendar() {
   const i = useI18n(), { t } = i, { s, owner, open, act, lookBack } = useStaff(), [date, setDate] = useState(s.today), [add, setAdd] = useState<{ date: string; start: number; barberId: string } | null>(null), [unblock, setUnblock] = useState(''), box = useRef<HTMLDivElement>(null)
   useEffect(() => { if (date < addDays(s.today, -7)) lookBack(addDays(date, -7)) }, [date])
-  const team = s.barbers.filter(b => (owner || b.id === s.session.barberId) && (b.active || s.bookings.some(x => x.barberId === b.id && x.date === date))), list = s.bookings.filter(b => b.date === date && b.status !== 'cancelled'), blocks = s.blocks.filter(b => b.date === date)
+  const team = s.barbers.filter(b => (owner || b.id === s.session.barberId) && (b.active || s.bookings.some(x => x.barberId === b.id && x.date === date))), list = s.bookings.filter(b => b.date === date && b.status !== 'cancelled'), blocks = s.blocks.filter(b => b.date === date).map(blocked)
   const day = s.settings.dates.find(d => d.date === date) ?? s.settings.hours[weekday(date)], open24 = team.map(b => dayFor(s, b, date)).filter(h => h !== null), first = Math.floor(Math.min(day.closed ? 540 : day.open, ...open24.map(h => h.start), ...list.map(b => b.start)) / 60), last = Math.ceil(Math.max(day.closed ? 1080 : day.close, ...open24.map(h => h.end), ...list.map(b => b.end)) / 60)
   const y = (m: number) => (m - first * 60) / 60 * HOUR, height = (last - first) * HOUR
   useEffect(() => { if (box.current) box.current.scrollTop = date === s.today ? Math.max(0, y(s.now) - 160) : 0 }, [date])
@@ -33,7 +33,7 @@ export function Calendar() {
       to = { date, barberId: col.el.dataset.barber!, start: dropStart(first * 60 + (y - col.r.top) / HOUR * 60, length, { first: first * 60, last: last * 60, step: s.settings.slotMinutes }) }
     }
     const at = { start: to.start, end: to.start + length }
-    return { b, ...to, taken: s.bookings.some(o => o.id !== b.id && o.date === to.date && o.barberId === to.barberId && o.status !== 'cancelled' && overlaps(o, at)) || s.blocks.some(o => o.date === to.date && (!o.barberId || o.barberId === to.barberId) && (!b.wedding || o.wedding !== b.wedding) && overlaps(o, at)) }
+    return { b, ...to, taken: s.bookings.some(o => o.id !== b.id && o.date === to.date && o.barberId === to.barberId && o.status !== 'cancelled' && overlaps(o, at)) || s.blocks.some(o => o.date === to.date && (!o.barberId || o.barberId === to.barberId) && (!b.wedding || o.wedding !== b.wedding) && overlaps(blocked(o), at)) }
   }
   const grab = (e: React.PointerEvent<HTMLElement>, b: Booking) => {
     if (b.status !== 'booked' || e.button !== 0) return
@@ -90,7 +90,7 @@ export function Calendar() {
 /** Nothing moves until this is answered: the customer hears about it. */
 function MoveAsk({ to, onClose }: { to: Air; onClose: () => void }) {
   const i = useI18n(), { t } = i, { s } = useStaff(), act = useAct(), { b } = to, end = to.start + b.end - b.start, chair = s.barbers.find(x => x.id === to.barberId), day = chair && dayFor(s, chair, to.date), late = !day || to.start < day.start || end > day.end || (day.rest && overlaps(day.rest, { start: to.start, end }))
-  const line = (date: string, start: number, barberId: string) => <>{i.date(date, { weekday: 'short', day: 'numeric', month: 'short' })}{t('comma')}<bdi className="num" dir="ltr">{i.time(start)}</bdi>{t('comma')}{i.of(s.barbers.find(x => x.id === barberId))}</>
+  const line = (date: string, start: number, barberId: string) => <>{i.day(date, start, { weekday: 'short', day: 'numeric', month: 'short' })}{t('comma')}<bdi className="num" dir="ltr">{i.time(start)}</bdi>{t('comma')}{i.of(s.barbers.find(x => x.id === barberId))}</>
   return <Sheet title={t('moveAsk')} onClose={onClose}><p><b><bdi>{b.name}</bdi></b></p><dl className="move-lines"><dt>{t('from')}</dt><dd className="muted">{line(b.date, b.start, b.barberId)}</dd><dt>{t('to')}</dt><dd><b>{line(to.date, to.start, to.barberId)}</b></dd></dl>
     {late && <p className="notice">{t('outsideTime')}</p>}{b.customerId && <p className="muted">{t(s.smsOn ? 'moveTold' : 'moveTell')}</p>}
     <div className="row end"><Button kind="line" onClick={onClose}>{t('cancel')}</Button><Button busy={act.busy} onClick={() => act('POST', 'staff/bookings/' + b.id, { action: 'move', date: to.date, start: to.start, barberId: to.barberId }, t('moved')).then(ok => { if (ok) onClose() })}>{t('move')}</Button></div></Sheet>

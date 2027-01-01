@@ -1,6 +1,6 @@
 import type { Barber, Booking, Database, DayHours, DayInfo, QueueEntry, QueueSummary, Slot } from './types.ts'
 import { asDone } from './prices.ts'
-import { addDays, daysBetween, weekday, type Moment } from './time.ts'
+import { addDays, daysBetween, LATEST, weekday, type Moment } from './time.ts'
 
 type Book = Pick<Database, 'settings' | 'services' | 'barbers' | 'bookings' | 'blocks' | 'queue'>
 interface Span { start: number; end: number }
@@ -21,12 +21,28 @@ function ownDay(barber: Hours, date: string): DayHours | null {
   return barber.hours?.[day] ?? null
 }
 
-/** When a barber works on a date, and their break. A single date beats the week; the shop's hours are the limit unless the barber may work outside them. */
-export function dayFor(db: ShopHours, barber: Hours, date: string): Span & { rest: Span | null } | null {
+/** The hours as they were set, before the night before is taken into account. */
+function setHours(db: ShopHours, barber: Hours, date: string): Span & { rest: Span | null } | null {
   const shop = db.settings.dates.find(d => d.date === date) ?? db.settings.hours[weekday(date)], mine = ownDay(barber, date), own = mine ?? shop
   if (own.closed || (shop.closed && !(barber.anyHours && mine))) return null
   const free = barber.anyHours && !!mine, start = free ? own.open : Math.max(shop.open, own.open), end = free ? own.close : Math.min(shop.close, own.close)
   return start < end ? { start, end, rest: own.rest ?? null } : null
+}
+/** When a barber works on a date, and their break. A single date beats the week; the shop's hours are the limit unless the barber may work outside them. */
+export function dayFor(db: ShopHours, barber: Hours, date: string): Span & { rest: Span | null } | null {
+  const day = setHours(db, barber, date)
+  if (!day || day.start >= LATEST - 1440) return day
+  const start = Math.max(day.start, (setHours(db, barber, addDays(date, -1))?.end ?? 0) - 1440) // one night ends before the next day begins
+  return start < day.end ? { ...day, start } : null
+}
+/** For how long after closing it is still that day, so the last visit is paid into the night it belongs to. */
+const AFTER = 60
+/** The day the shop is working on. Past midnight it stays yesterday until the night is over, and the minutes go on counting. */
+export function workNow(db: ShopHours & Pick<Database, 'barbers'>, now: Moment): Moment {
+  const night = { date: addDays(now.date, -1), minute: now.minute + 1440 }, team = db.barbers.filter(b => b.active), shop = db.settings.dates.find(d => d.date === night.date) ?? db.settings.hours[weekday(night.date)]
+  const end = Math.max(shop.closed ? 0 : shop.close, ...team.map(b => dayFor(db, b, night.date)?.end ?? 0))
+  if (end <= 1440 || night.minute >= end + AFTER) return now
+  return night.minute >= end && team.some(b => (dayFor(db, b, now.date)?.start ?? 1440) <= now.minute) ? now : night
 }
 export function hoursFor(db: ShopHours, barber: Hours, date: string): Span | null {
   const d = dayFor(db, barber, date)
@@ -38,13 +54,20 @@ export function fits(db: ShopHours, barber: Hours, b: Pick<Booking, 'date' | 'st
   return !!d && b.start >= d.start && b.end <= d.end && !(d.rest && overlaps(d.rest, b))
 }
 
+/** What a block takes: a whole day off goes on until the night is over. */
+export const blocked = <T extends Span>(b: T): T => b.start === 0 && b.end === 1440 ? { ...b, end: LATEST } : b
 /** What already occupies a barber: live bookings and blocked time. A finished visit gives its spare minutes back. */
 export function busy(db: Book, barberId: string, date: string, opts: { ignore?: string[]; bookings?: boolean } = {}): Span[] {
-  const blocks = db.blocks.filter(b => b.date === date && (!b.barberId || b.barberId === barberId))
+  const blocks = db.blocks.filter(b => b.date === date && (!b.barberId || b.barberId === barberId)).map(blocked)
   if (opts.bookings === false) return blocks
   return [...blocks, ...bookedSpans(db, barberId, date, opts.ignore)]
 }
-const bookedSpans = (db: Book, barberId: string, date: string, ignore?: string[]): Span[] => db.bookings.filter(b => b.date === date && b.barberId === barberId && !ignore?.includes(b.id) && (b.status === 'booked' || b.status === 'inChair'))
+function bookedSpans(db: Book, barberId: string, date: string, ignore?: string[]): Span[] {
+  const live = db.bookings.filter(b => b.barberId === barberId && !ignore?.includes(b.id) && (b.status === 'booked' || b.status === 'inChair')), by = (n: number) => live.filter(b => b.date === addDays(date, n))
+  // The hours after midnight are the same hours as the next morning, and one chair holds one person.
+  const shifted = (list: Booking[], by: number) => list.map(b => ({ start: b.start + by, end: b.end + by }))
+  return [...by(0), ...shifted(by(-1).filter(b => b.end > 1440), -1440), ...shifted(by(1).filter(b => b.start < LATEST - 1440), 1440)]
+}
 
 /** How long these services take this barber. An id that comes twice counts twice. */
 export const totalMinutes = (db: Book, serviceIds: string[], barber?: Barber) => serviceIds.reduce((n, id) => { const s = db.services.find(s => s.id === id); return n + (s ? asDone(s, barber).duration : 0) }, 0)
@@ -76,12 +99,14 @@ export function daySlots(db: Book, q: SlotQuery): Slot[] {
 }
 
 export function dayStates(db: Book, q: Omit<SlotQuery, 'date'>): DayInfo[] {
-  return Array.from({ length: db.settings.daysAhead + 1 }, (_, i) => {
+  const days = Array.from({ length: db.settings.daysAhead + 1 }, (_, i): DayInfo => {
     const date = addDays(q.now.date, i), n = daySlots(db, { ...q, date }).length
     if (n) return { date, state: n <= 3 ? 'few' : 'open' }
     if (onlyOn(db, date) === 'queue') return { date, state: 'queue' }
     return { date, state: daySlots(db, { ...q, date, ignoreBookings: true }).length ? 'full' : 'closed' }
   })
+  // Late at night the working day may be over already, while its date is still the one we are on.
+  return q.now.minute >= 1440 && days[0].state === 'closed' ? days.slice(1) : days
 }
 
 export const inLine = (db: Book, date: string): QueueEntry[] => db.queue.filter(e => e.date === date && (e.status === 'waiting' || e.status === 'called'))

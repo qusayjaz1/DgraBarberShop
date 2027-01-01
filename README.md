@@ -15,6 +15,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Pay less in the shop's quiet hours, and see the new price before moving a booking
 - Say "I am running late" on the day with one tap, and see when the chair itself runs behind
 - Send a friend a link of their own, and get something off the next visit once the friend has been
+- See if the shop is open: the barber pole is lit and turns, and it is dark and still when closed
 - Waitlist for full days, loyalty card, reviews, calendar links, products on the shelf
 
 - On a phone: tabs at the bottom to tap or slide along, and pages to swipe between
@@ -44,6 +45,8 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Quiet hours: days and times when a booked visit costs less. There is no way to make busy hours cost more
 - Running behind: say how many minutes a chair is late, and the next clients are told. Those without notifications are listed with a ready WhatsApp message
 - Closing the day: count the cash and see if it matches what was sold, what is missing or extra, and what stays in the till for the next day. Owner only
+- Open after midnight, until six in the morning at the latest: a visit at 01:00 belongs to the evening before, and clients read the real date
+- A goal for the month for each barber, and what it takes a day to get there. The barber sees their own
 - A copy of the shop's data as one spreadsheet, for the owner only. It is for keeping and reading; it cannot be loaded back
 - What a client gets off for a friend who came
 - Haircut wall, products and stock, gift cards, services, prices, team, hours, reviews, photos, message texts
@@ -56,7 +59,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Approve shops that ask to join (`/join`), or add one and send its owner a one-time code
 - Pause and reopen shops, and see what was done. No view into a shop's clients or money
 
-Not in it: online card payment, one barber in several shops, a map, opening past midnight.
+Not in it: online card payment, one barber in several shops, a map.
 
 ## Run it
 

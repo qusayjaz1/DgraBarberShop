@@ -3,8 +3,8 @@ import { onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
 import { isPlan, paid, planFor, priceOf, roomIn, standing, suggested } from '../shared/plans.ts'
 import { priceRange } from '../shared/prices.ts'
-import { hoursFor, nextFree, queueSummary } from '../shared/slots.ts'
-import { addDays, isDate, normalizePhone, shopNow } from '../shared/time.ts'
+import { hoursFor, nextFree, queueSummary, workNow } from '../shared/slots.ts'
+import { addDays, isDate, normalizePhone, realDay, shopNow } from '../shared/time.ts'
 import { freeFor } from '../shared/weddings.ts'
 import { createApi, rated, type ApiOptions } from './api.ts'
 import { allowAttempt, hashPin, makeToken, openToken, pinMatches, readToken, signToken } from './auth.ts'
@@ -80,13 +80,13 @@ export function createPlatform({ store, sms, push, now: clock = () => new Date()
   // --- what everyone sees --------------------------------------------------------------------------------------
 
   function describe(e: ShopEntry, db: Database): ShopCard {
-    const s = db.settings, now = shopNow(clock(), s.timezone), team = db.barbers.filter(b => b.active), services = db.services.filter(x => x.active), packages = db.packages.filter(p => p.active)
-    const faces = team.map(({ id, name, nameAr, nameHe, photo, weddings }, k) => ({ id, name, nameAr, nameHe, photo, weddings, next: nextFree(db, team[k], now) }))
+    const s = db.settings, clockNow = shopNow(clock(), s.timezone), now = workNow(db, clockNow), real = (x: { date: string; start: number } | null) => { const at = x && realDay(x.date, x.start); return at && { date: at.date, start: at.minute } }, team = db.barbers.filter(b => b.active), services = db.services.filter(x => x.active), packages = db.packages.filter(p => p.active)
+    const faces = team.map(({ id, name, nameAr, nameHe, photo, weddings }, k) => ({ id, name, nameAr, nameHe, photo, weddings, next: real(nextFree(db, team[k], now)) }))
     const next = faces.map(f => f.next).filter(x => x !== null).sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)[0] ?? null
     const cuts = onWall(db.styles, db.services), names = (x: { name: string; nameAr: string; nameHe: string }) => [x.name, x.nameAr, x.nameHe]
     return {
       id: e.id, kind: e.kind, name: s.shopName, nameAr: s.shopNameAr, nameHe: s.shopNameHe, area: s.area, areaAr: s.areaAr, areaHe: s.areaHe, about: s.about, aboutAr: s.aboutAr, aboutHe: s.aboutHe,
-      currency: s.currency, lat: s.lat, lng: s.lng, today: now.date, barbers: team.length, faces: faces.slice(0, 8), from: services.length ? Math.min(...services.map(x => priceRange(x, team).price)) : 0,
+      currency: s.currency, lat: s.lat, lng: s.lng, today: clockNow.date, barbers: team.length, faces: faces.slice(0, 8), from: services.length ? Math.min(...services.map(x => priceRange(x, team).price)) : 0,
       rating: rated(db.reviews.filter(r => r.status === 'shown')), next, queue: queueSummary(db, now),
       open: team.some(b => { const h = hoursFor(db, b, now.date); return h && now.minute >= h.start && now.minute < h.end }),
       weddingFrom: packages.length ? Math.min(...packages.map(p => p.price)) : 0, art: cuts.slice(0, 3).map(c => c.art),

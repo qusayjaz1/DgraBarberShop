@@ -5,8 +5,8 @@ import type {
 import type { BehindClient, Closing, CopyBooking, CopyMonth, OwnerPlan, ShopCopy } from '../shared/types.ts'
 import { arts, onWall } from '../shared/cuts.ts'
 import { langOf } from '../shared/lang.ts'
-import { addDays, daysBetween, isDate, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
-import { dayFor, barbersFor, busy, daySlots, dayStates, fits, hoursFor, inLine, nextFree, overlaps, queueSummary, queueWaits } from '../shared/slots.ts'
+import { addDays, daysBetween, isDate, LATEST, normalizePhone, shopNow, type Moment } from '../shared/time.ts'
+import { blocked, dayFor, barbersFor, busy, daySlots, dayStates, fits, hoursFor, inLine, nextFree, overlaps, queueSummary, queueWaits, workNow } from '../shared/slots.ts'
 import { buildReport } from '../shared/report.ts'
 import { quote } from '../shared/weddings.ts'
 import { allowAttempt, hashPin, pinMatches, readToken, signToken } from './auth.ts'
@@ -16,6 +16,7 @@ import { asDone, visitWorth } from '../shared/prices.ts'
 import { isVia } from '../shared/via.ts'
 import { asksDeposit, BEHIND, behindOn, LATE, maySayLate, SOON } from '../shared/late.ts'
 import { changedSince, expectedIn, moneyOf, tillOf, toClose } from '../shared/till.ts'
+import { goalOf } from '../shared/goal.ts'
 import { atQuiet, movedTo, quietOff, readQuiet, sum } from '../shared/quiet.ts'
 import { deliver, fill, fromTemplate, reachable, type Outgoing, type Sms } from './notify.ts'
 import { compose, customerTexts, deviceId, readSub, shopTitle, staffTexts, type NoteFacts, type Push, type PushNote, type PushSub, type Ring } from './push.ts'
@@ -70,9 +71,9 @@ const webLink = (v: unknown) => { const s = str(v, 400); return /^https?:\/\//i.
 function cleanHours(v: unknown): DayHours[] | null {
   if (!Array.isArray(v) || v.length !== 7) return null
   return v.map((h: any) => {
-    const open = int(h?.open, 0, 1439, 540), close = int(h?.close, 1, 1440, 1260)
-    check(h?.closed || close > open, 400, 'hours')
-    const rest = h?.rest && !h.closed ? { start: int(h.rest.start, 0, 1439, -1), end: int(h.rest.end, 1, 1440, -1) } : null
+    const open = int(h?.open, 0, 1439, 540), close = int(h?.close, 1, LATEST, 1260)
+    check(h?.closed || (close > open && close <= open + 1440), 400, 'hours')
+    const rest = h?.rest && !h.closed ? { start: int(h.rest.start, 0, LATEST - 1, -1), end: int(h.rest.end, 1, LATEST, -1) } : null
     check(!rest || (rest.start >= open && rest.end <= close && rest.end > rest.start), 400, 'rest')
     return { open, close, closed: !!h?.closed, rest }
   })
@@ -116,7 +117,7 @@ function applySettings(s: Settings, v: Record<string, unknown>) {
 
 export function createApi({ store, sms, push, now: clock = () => new Date(), setupCode, inlineImages, base = '', live = true, needsOwner = false, shops = 1, textsPerDay, plan = null, shared = store }: ApiOptions) {
   const site = (url: URL) => url.origin + base, pictures = `/api${base}/img/`
-  const at = (db: Database): Moment => shopNow(clock(), db.settings.timezone)
+  const at = (db: Database): Moment => workNow(db, shopNow(clock(), db.settings.timezone))
 
   /** The public can trigger messages the shop pays for, so those are capped and stay in the shop's own calling area. */
   async function mayText(phone: string, countryCode: string) {
@@ -344,7 +345,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       const shown = db.reviews.filter(r => r.status === 'shown')
       return json({
         settings, services: db.services.filter(s => s.active),
-        barbers: db.barbers.filter(b => b.active).map(({ pinHash: _p, pinVersion: _v, commission: _c, ownsHours: _o, behind: _b, ...b }) => ({ ...b, dates: b.dates.filter(d => d.date >= now.date) })),
+        barbers: db.barbers.filter(b => b.active).map(({ pinHash: _p, pinVersion: _v, commission: _c, ownsHours: _o, behind: _b, goal: _g, ...b }) => ({ ...b, dates: b.dates.filter(d => d.date >= now.date) })),
         styles: onWall(db.styles, db.services),
         products: db.products.filter(p => p.active).map(({ id, name, nameAr, nameHe, price, photo, stock }) => ({ id, name, nameAr, nameHe, price, photo, inStock: stock > 0 })),
         reviews: shown.slice(-12).reverse().map(({ id, name, barberId, rating, text, createdAt }) => ({ id, name, barberId, rating, text, createdAt })),
@@ -581,7 +582,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     type Held = Pick<Booking, 'id' | 'name' | 'date' | 'start' | 'end' | 'barberId' | 'wedding'>
     const today = at(db).date, chair = (id: string) => db.barbers.find(x => x.id === id)!
     /** What still speaks for this time: the day is worked at all, it is inside the hours, and which blocks lie over it. A booking may already be missing one of these and lose another. */
-    const standing = (b: Held) => ({ day: !!dayFor(db, chair(b.barberId), b.date), hours: fits(db, chair(b.barberId), b), blocks: new Set(db.blocks.filter(k => k.date === b.date && k.wedding !== (b.wedding ?? '') && (!k.barberId || k.barberId === b.barberId) && overlaps(k, b)).map(k => k.id)) })
+    const standing = (b: Held) => ({ day: !!dayFor(db, chair(b.barberId), b.date), hours: fits(db, chair(b.barberId), b), blocks: new Set(db.blocks.filter(k => k.date === b.date && k.wedding !== (b.wedding ?? '') && (!k.barberId || k.barberId === b.barberId) && overlaps(blocked(k), b)).map(k => k.id)) })
     const booked = db.bookings.filter(b => b.status === 'booked' && b.date >= today)
     // The other barbers of a wedding hold a block, not a booking. An offer nobody has answered holds nothing yet.
     const helping = db.blocks.filter(k => k.wedding && k.date >= today).map((k): Held => ({ ...k, name: k.reason }))
@@ -686,7 +687,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       return json({ ok: true })
     }
     const history = path.match(/^staff\/customers\/([\w-]+)$/)
-    if (history && req.method === 'GET') return json(first.db.bookings.filter(b => b.customerId === history[1] && mine(b.barberId)).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start)))
+    if (history && req.method === 'GET') return json(first.db.bookings.filter(b => b.customerId === history[1] && mine(b.barberId)).sort((a, b) => inOrder(b, a)))
     if (history && req.method === 'PUT') return json(await transact(store, db => {
       const c = db.customers.find(x => x.id === history[1])
       check(c && (owner || clientsOf(db, session.barberId).has(c.id)), 404, 'notFound')
@@ -719,7 +720,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     if (route === 'POST staff/bookings') return json(await commit(site(url), (db, say) => {
       const p = person(db, body, false), barberId = owner ? str(body.barberId, 20) : session.barberId, items = pickItems(db, ids(body.serviceIds), true, barberId)
       check(db.barbers.some(b => b.id === barberId && b.active), 400, 'barber'); check(isDate(body.date), 400, 'time')
-      const start = int(body.start, 0, 1435, -1), length = items.reduce((n, i) => n + i.duration, 0), barber = db.barbers.find(b => b.id === barberId)!
+      const start = int(body.start, 0, LATEST - 5, -1), length = items.reduce((n, i) => n + i.duration, 0), barber = db.barbers.find(b => b.id === barberId)!
       check(start >= 0, 400, 'time')
       const free = (date: string) => !busy(db, barberId, date).some(t => overlaps(t, { start, end: start + length }))
       check(free(body.date), 409, 'taken')
@@ -822,14 +823,14 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
 
     if (route === 'POST staff/blocks') return json(await preview(commit(site(url), (db, say) => {
       check(isDate(body.date), 400, 'time')
-      const start = int(body.start, 0, 1439, 0), end = int(body.end, 1, 1440, 1440)
+      const start = int(body.start, 0, LATEST - 1, 0), end = int(body.end, 1, LATEST, 1440)
       check(end > start, 400, 'hours')
       const days = isDate(body.until) ? daysBetween(body.date, body.until) + 1 : 1, barberId = owner ? str(body.barberId, 20) : session.barberId
       check(days > 0, 400, 'time'); check(days <= 31, 400, 'tooLong'); check(!barberId || db.barbers.some(b => b.id === barberId), 400, 'barber')
       const range = days > 1 ? newId() : undefined, blocks = Array.from({ length: days }, (_, i): Block => ({ id: newId(), barberId, date: addDays(body.date, i), start, end, reason: str(body.reason, 60), range }))
       if (body.ask || body.then) return { block: blocks[0], ...reschedule(db, body, () => { db.blocks.push(...blocks) }, say) }
       db.blocks.push(...blocks)
-      return { block: blocks[0], affected: db.bookings.filter(b => b.status === 'booked' && (!barberId || b.barberId === barberId) && blocks.some(x => x.date === b.date && overlaps(b, x))).length }
+      return { block: blocks[0], affected: db.bookings.filter(b => b.status === 'booked' && (!barberId || b.barberId === barberId) && blocks.some(x => x.date === b.date && overlaps(b, blocked(x)))).length }
     })), 201)
     const block = path.match(/^staff\/blocks\/(\w+)$/)
     if (block && req.method === 'DELETE') return json(await commit(site(url), (db, say, raw) => {
@@ -962,7 +963,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       for (const x of later) { x.status = 'cancelled'; x.cancelledBy = 'staff'; chairOpened(db, freedBy(x), say, raw) }
     }
     else if (action === 'move') {
-      const barberId = owner ? str(v.barberId, 20) || b.barberId : b.barberId, start = int(v.start, 0, 1435, -1), end = start + b.end - b.start
+      const barberId = owner ? str(v.barberId, 20) || b.barberId : b.barberId, start = int(v.start, 0, LATEST - 5, -1), end = start + b.end - b.start
       check(isDate(v.date) && start >= 0, 400, 'time'); check(db.barbers.some(x => x.id === barberId && x.active), 400, 'barber')
       check(!busy(db, barberId, v.date, { ignore: [b.id] }).some(t => overlaps(t, { start, end })), 409, 'taken')
       // The other barbers of a wedding move with it, or nobody does.
@@ -989,7 +990,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
     const own = db.bookings.filter(b => owner || b.barberId === session.barberId), people = clientsOf(db, session.barberId)
     return {
       session, settings: db.settings, services: db.services,
-      barbers: db.barbers.map(safe).map(b => owner || b.id === session.barberId ? b : { ...b, commission: 0 }),
+      barbers: db.barbers.map(safe).map(b => owner || b.id === session.barberId ? b : { ...b, commission: 0, goal: undefined }),
       bookings: own.filter(b => b.date >= since), blocks: db.blocks.filter(b => b.date >= since && (owner || !b.barberId || b.barberId === session.barberId)),
       queue: inLine(db, now.date), waitlist: db.waitlist.filter(w => w.date >= now.date && (owner || w.barberId === 'any' || w.barberId === session.barberId)),
       customers: owner ? db.customers : db.customers.filter(c => people.has(c.id)).map(c => ({ ...c, spent: 0 })), // takings stay with the owner
@@ -1000,6 +1001,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       passes: db.giftCards.flatMap(g => g.pass?.left && g.customerId && (owner || people.has(g.customerId)) ? [{ code: g.code, customerId: g.customerId, serviceId: g.pass.serviceId, visits: g.pass.visits, left: g.pass.left }] : []),
       giftCards: owner ? db.giftCards : [], expenses: owner ? db.expenses.filter(e => e.date >= addDays(now.date, -100)) : [],
       closings: owner ? (db.closings ?? []).filter(c => c.date >= addDays(now.date, -100)).map(c => ({ ...c, changed: c.date >= addDays(now.date, -7) && changedSince(db, c) })) : [], toClose: owner ? toClose(db, now) : '',
+      goals: db.barbers.flatMap(b => b.active && (owner || b.id === session.barberId) ? goalOf(db, b, now.date) ?? [] : []),
     }
   }
 
@@ -1199,6 +1201,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
         applyTexts(b, body, 'name', 40, true); applyTexts(b, body, 'specialty', 60); applyTexts(b, body, 'bio', 400)
         if ('photo' in body) b.photo = ownImage(body.photo, b.photo)
         b.commission = int(body.commission, 0, 100, b.commission)
+        if ('goal' in body) { const goal = within(body.goal, 1, 1_000_000); if (goal) b.goal = goal; else delete b.goal }
         if ('hours' in body) b.hours = cleanHours(body.hours)
         if ('serviceIds' in body) b.serviceIds = someServices(db, body.serviceIds)
         if (body.own && typeof body.own === 'object') b.own = ownWork(db, body.own)
@@ -1281,7 +1284,7 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
         const now = at(db), tomorrow = addDays(now.date, 1)
         // The evening before, only to phones that asked. What was booked this afternoon is still fresh, and one that is due its reminder gets that.
         if (now.minute >= EVENING && now.minute < EVENING + 210) for (const b of db.bookings) {
-          if (b.date !== tomorrow || b.status !== 'booked' || b.eve || b.reminded || !b.push?.length || minutesUntil(now, b) <= db.settings.remindHours * 60) continue
+          if (b.date !== tomorrow || b.start >= 1440 || b.status !== 'booked' || b.eve || b.reminded || !b.push?.length || minutesUntil(now, b) <= db.settings.remindHours * 60) continue
           b.eve = true
           const made = shopNow(new Date(b.createdAt), db.settings.timezone)
           if ((made.date === now.date && made.minute >= EVENING - 180) || db.bookings.some(x => x !== b && !!b.group && x.group === b.group && x.date === b.date && x.eve && x.status === 'booked')) continue
@@ -1337,11 +1340,12 @@ export function createApi({ store, sms, push, now: clock = () => new Date(), set
       }
       const visits = await move('archive/', db.bookings.filter(b => b.date < edge).map(({ push: _p, eve: _e, again: _a, back: _b, picture: _c, sooner: _s, earlier: _l, late: _t, told: _o, ...b }) => b)), sales = await move('sales/', db.sales.filter(b => b.date < edge))
       if (visits.size || sales.size) await transact(store, d => { d.bookings = d.bookings.filter(b => !visits.has(b.id)); d.sales = d.sales.filter(b => !sales.has(b.id)); d.blocks = d.blocks.filter(b => b.date >= edge) })
-      if (at(db).minute >= 180 && at(db).minute < 190) { // once a night
+      const { minute: hour } = shopNow(clock(), db.settings.timezone) // by the clock: a shop may still be open
+      if (hour >= 180 && hour < 190) { // once a night
         const keys = await store.list('pic/'), { db } = await loadDatabase(store), used = new Set([...db.bookings.map(b => b.picture), ...db.customers.flatMap(c => c.cuts?.map(x => x.id) ?? [])])
         for (const key of keys.filter(k => !used.has(k.slice(4))).slice(0, 200)) await store.delete(key)
       }
-      if (push && at(db).minute >= 180 && at(db).minute < 190) { // once a night
+      if (push && hour >= 180 && hour < 190) { // once a night
         const used = new Set([...db.bookings, ...db.queue, ...db.waitlist, ...db.weddings].flatMap(x => x.push ?? []).concat((db.staffPush ?? []).map(d => d.id)))
         for (const key of (await store.list('push/')).filter(k => !used.has(k.slice(5))).slice(0, 200)) await store.delete(key)
       }

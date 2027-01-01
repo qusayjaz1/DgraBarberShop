@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CustomerBooking, FadeHeight } from '../../shared/types.ts'
 import { asDone } from '../../shared/prices.ts'
 import { atQuiet, quietOff } from '../../shared/quiet.ts'
-import { hhmm } from '../../shared/time.ts'
+import { hhmm, realDay } from '../../shared/time.ts'
 import { canFade, tileOf } from '../heads.ts'
 import { api } from '../lib/api.ts'
 import { useInnerSwipe } from '../lib/drag.ts'
@@ -117,7 +117,7 @@ function Steps() {
       <aside className="booking-side">
         <TicketCard items={priced(items, pick)} from={from} cut={cut && { ...cut, fade }} people={guests.map(g => g.name.trim()).filter(Boolean)} barber={barberId === 'any' ? t('anyone') : i.of(barber)} date={when.start !== null ? when.date : undefined} start={when.start ?? undefined} end={when.start !== null && length ? when.start + length : undefined} price={price} />
       </aside>
-      <div className="dock"><span className="dock-sum"><small className="muted">{when.start !== null ? <>{i.date(when.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi className="num">{hhmm(when.start)}</bdi></> : items.length ? cut ? i.of(cut) : i.names(mine) : t('step1')}</small>{items.length > 0 && <strong className="num">{from ? t('fromPrice', { n: money(price) }) : money(price)}</strong>}</span>
+      <div className="dock"><span className="dock-sum"><small className="muted">{when.start !== null ? <>{i.day(when.date, when.start, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi className="num">{hhmm(when.start)}</bdi></> : items.length ? cut ? i.of(cut) : i.names(mine) : t('step1')}</small>{items.length > 0 && <strong className="num">{from ? t('fromPrice', { n: money(price) }) : money(price)}</strong>}</span>
         {step < 3 ? <Button disabled={!ready} onClick={forward}>{t('next')}</Button> : <Button type="submit" form="details" busy={run.busy}>{t('confirm')}</Button>}
       </div>
     </div>
@@ -144,7 +144,7 @@ export function Party({ data, total }: { data: CustomerBooking; total?: boolean 
 }
 
 export function calendarLinks(b: Pick<CustomerBooking['booking'], 'date' | 'start' | 'end' | 'code'>, shop: string, what: string, where: string, zone: string) {
-  const stamp = (m: number) => `${b.date.replaceAll('-', '')}T${hhmm(m).replace(':', '')}00`, safe = (s: string) => s.replace(/[\\;,]/g, '\\$&').replace(/\n/g, ' ')
+  const stamp = (m: number) => `${realDay(b.date, m).date.replaceAll('-', '')}T${hhmm(m).replace(':', '')}00`, safe = (s: string) => s.replace(/[\\;,]/g, '\\$&').replace(/\n/g, ' ')
   const q = new URLSearchParams({ action: 'TEMPLATE', text: `${shop}: ${what}`, dates: `${stamp(b.start)}/${stamp(b.end)}`, ctz: zone, details: b.code, location: where })
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fadeline//EN', 'BEGIN:VEVENT', `UID:${b.code}@fadeline`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART;TZID=${zone}:${stamp(b.start)}`, `DTEND;TZID=${zone}:${stamp(b.end)}`, `SUMMARY:${safe(`${shop}: ${what}`)}`, `LOCATION:${safe(where)}`, `DESCRIPTION:${b.code}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
   return { google: 'https://calendar.google.com/calendar/render?' + q, ics: 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics) }

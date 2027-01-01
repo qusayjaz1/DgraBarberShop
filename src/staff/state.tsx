@@ -19,7 +19,7 @@ export function StaffProvider({ children, fallback }: { children: ReactNode; fal
   useEffect(() => {
     if (!data) return
     // Customers read the waiting room screen, so nobody's full name pops up there.
-    if (known.current && !hush) for (const b of data.bookings) if (!known.current.has(b.id) && b.source === 'online' && b.status === 'booked') toast(i.t('newBooking', { n: b.name, t: `${b.date === data.today ? '' : i.date(b.date, { weekday: 'short', day: 'numeric' }) + ' '}${hhmm(b.start)}` }))
+    if (known.current && !hush) for (const b of data.bookings) if (!known.current.has(b.id) && b.source === 'online' && b.status === 'booked') toast(i.t('newBooking', { n: b.name, t: `${b.date === data.today && b.start < 1440 ? '' : i.day(b.date, b.start, { weekday: 'short', day: 'numeric' }) + ' '}${hhmm(b.start)}` }))
     known.current = new Set([...(known.current ?? []), ...data.bookings.map(b => b.id)])
   }, [data])
   if (!data) return fallback

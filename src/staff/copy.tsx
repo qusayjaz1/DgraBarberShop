@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react'
 import type { CopyMonth, ShopCopy } from '../../shared/types.ts'
-import { hhmm } from '../../shared/time.ts'
+import { hhmm, realDay } from '../../shared/time.ts'
 import { api } from '../lib/api.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { workbook } from '../lib/sheet.ts'
@@ -18,7 +18,7 @@ export function CopyData() {
     const who = (id: string) => i.of(s.barbers.find(b => b.id === id)), rtl = i.rtl
     const bytes = workbook([
       { name: t('clients'), rtl, head: [t('name'), t('phone'), t('visits'), t('noShows'), t('spent'), t('cStamps'), t('cFirst'), t('cLast'), t('cNote'), t('cBlocked')], rows: c.customers.map(x => [x.name, x.phone, x.visits, x.noShows, x.spent, x.stamps, x.firstAt.slice(0, 10), x.lastAt.slice(0, 10), x.note, x.blocked ? t('cYes') : '']) },
-      { name: t('cBookings'), rtl, head: [t('date'), t('time'), t('cUntil'), t('name'), t('phone'), t('cService'), t('barber'), t('price'), t('cPaid'), t('tip'), t('cMethod'), t('deposit'), t('cStatus'), t('cNote')], rows: all([...old.flatMap(x => x.bookings), ...c.bookings]).map(b => [b.date, hhmm(b.start), hhmm(b.end), b.name, b.phone, i.names(b.items), who(b.barberId), b.price, b.payment?.amount ?? '', b.payment?.tip || '', b.payment ? t(b.payment.method) : '', b.deposit?.amount ?? '', t(`st_${b.status}`), b.note]) },
+      { name: t('cBookings'), rtl, head: [t('date'), t('time'), t('cUntil'), t('name'), t('phone'), t('cService'), t('barber'), t('price'), t('cPaid'), t('tip'), t('cMethod'), t('deposit'), t('cStatus'), t('cNote')], rows: all([...old.flatMap(x => x.bookings), ...c.bookings]).map(b => [realDay(b.date, b.start).date, hhmm(b.start), hhmm(b.end), b.name, b.phone, i.names(b.items), who(b.barberId), b.price, b.payment?.amount ?? '', b.payment?.tip || '', b.payment ? t(b.payment.method) : '', b.deposit?.amount ?? '', t(`st_${b.status}`), b.note]) },
       { name: t('cSales'), rtl, head: [t('date'), t('cWhat'), t('amount'), t('cMethod'), t('barber')], rows: all([...old.flatMap(x => x.sales), ...c.sales]).map(x => [x.date, x.items.map(p => `${i.of(p)} × ${p.qty}`).join(', '), x.amount, t(x.method), who(x.barberId)]) },
       { name: t('giftCards'), rtl, head: [t('date'), t('code'), t('name'), t('cWhat'), t('amount'), t('cLeft'), t('cMethod')], rows: c.giftCards.map(g => [g.date, g.code, g.name, g.pass ? i.of(g.pass) : t('giftCard'), g.amount, g.balance, t(g.method)]) },
       { name: t('expenses'), rtl, head: [t('date'), t('cWhat'), t('amount'), t('tillSpent')], rows: c.expenses.map(e => [e.date, e.label, e.amount, e.cash ? t('cYes') : '']) },

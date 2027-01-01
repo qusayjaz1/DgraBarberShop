@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { AffectedBooking, DateHours, DayHours, StaffBarber } from '../../shared/types.ts'
 import { dayFor } from '../../shared/slots.ts'
 import { spread } from '../../shared/special.ts'
-import { addDays, hhmm, minutes, weekday } from '../../shared/time.ts'
+import { addDays, closesAt, hhmm, minutes, weekday } from '../../shared/time.ts'
 import { useI18n } from '../lib/i18n.tsx'
 import { handoff } from '../lib/router.ts'
 import { Button, Field, Segments, Select, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
@@ -26,7 +26,7 @@ export function useAsk() {
     }
     return once()
   }
-  const people = (list: AffectedBooking[]) => <ul className="rows affected" tabIndex={0}>{list.map(b => <li key={b.id}><span className="num">{i.date(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{hhmm(b.start)}</bdi></span><b><bdi>{b.name}</bdi></b><small className="muted">{i.of(s.barbers.find(x => x.id === b.barberId))}</small></li>)}</ul>
+  const people = (list: AffectedBooking[]) => <ul className="rows affected" tabIndex={0}>{list.map(b => <li key={b.id}><span className="num">{i.day(b.date, b.start, { weekday: 'short', day: 'numeric', month: 'short' })} <bdi>{hhmm(b.start)}</bdi></span><b><bdi>{b.name}</bdi></b><small className="muted">{i.of(s.barbers.find(x => x.id === b.barberId))}</small></li>)}</ul>
   const pick = (then: Then) => run(() => ask!.go(then)), others = s.barbers.filter(b => b.active).length > 1
   const sheet = ask ? <Sheet title={t('affectedTitle', { n: ask.list.length })} onClose={() => setAsk(null)}><p>{t('affectedText')}</p>{people(ask.list)}
     <div className="choices">
@@ -38,12 +38,12 @@ export function useAsk() {
   return { send, sheet, busy: run.busy }
 }
 
-const Time = ({ label, value, onChange }: { label: string; value: number; onChange: (m: number) => void }) => <input type="time" step={900} aria-label={label} value={hhmm(Math.min(1439, value))} onChange={e => e.target.value && onChange(minutes(e.target.value))} />
+const Time = ({ label, value, onChange }: { label: string; value: number; onChange: (m: number) => void }) => <input type="time" step={900} aria-label={label} value={hhmm(value)} onChange={e => e.target.value && onChange(minutes(e.target.value))} />
 /** One day's times: open to close, and a break in the middle. */
 function DayTimes({ h, name, onChange }: { h: DayHours; name: string; onChange: (v: Partial<DayHours>) => void }) {
-  const { t } = useI18n(), mid = Math.round((h.open + h.close) / 2 / 30) * 30
-  return <div className="day-times"><span className="row nowrap"><Time label={`${name} ${t('openFrom')}`} value={h.open} onChange={open => onChange({ open })} /><span aria-hidden="true">–</span><Time label={`${name} ${t('openTo')}`} value={h.close} onChange={close => onChange({ close })} /></span>
-    {h.rest ? <span className="row nowrap rest"><Coffee size={17} aria-hidden="true" /><Time label={`${name} ${t('breakFrom')}`} value={h.rest.start} onChange={start => onChange({ rest: { ...h.rest!, start } })} /><span aria-hidden="true">–</span><Time label={`${name} ${t('breakTo')}`} value={h.rest.end} onChange={end => onChange({ rest: { ...h.rest!, end } })} /><button type="button" className="icon-btn" aria-label={`${t('remove')}: ${name} ${t('breakWord')}`} onClick={() => onChange({ rest: null })}><X size={18} /></button></span>
+  const { t } = useI18n(), mid = Math.round((h.open + h.close) / 2 / 30) * 30, inDay = (m: number) => m < h.open && m + 1440 <= h.close ? m + 1440 : m
+  return <div className="day-times"><span className="row nowrap"><Time label={`${name} ${t('openFrom')}`} value={h.open} onChange={open => onChange({ open, close: closesAt(open, h.close % 1440) })} /><span aria-hidden="true">–</span><Time label={`${name} ${t('openTo')}`} value={h.close} onChange={close => onChange({ close: closesAt(h.open, close) })} /></span>{h.close > 1440 && <small className="muted" role="status">{t('closesNext', { t: hhmm(h.close) })}</small>}
+    {h.rest ? <span className="row nowrap rest"><Coffee size={17} aria-hidden="true" /><Time label={`${name} ${t('breakFrom')}`} value={h.rest.start} onChange={start => onChange({ rest: { ...h.rest!, start: inDay(start) } })} /><span aria-hidden="true">–</span><Time label={`${name} ${t('breakTo')}`} value={h.rest.end} onChange={end => onChange({ rest: { ...h.rest!, end: inDay(end) } })} /><button type="button" className="icon-btn" aria-label={`${t('remove')}: ${name} ${t('breakWord')}`} onClick={() => onChange({ rest: null })}><X size={18} /></button></span>
       : <button type="button" className="text-btn add-rest" onClick={() => onChange({ rest: { start: Math.max(h.open, mid - 30), end: Math.min(h.close, mid) } })}>{t('addBreak')}</button>}</div>
 }
 export function Week({ value, shop, onChange }: { value: DayHours[]; shop?: boolean; onChange: (h: DayHours[]) => void }) {

@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react'
 import type { BookedItem, Cut, DayInfo, PublicBarber, Service, Slot } from '../../shared/types.ts'
 import { priceRange } from '../../shared/prices.ts'
 import { quietOff } from '../../shared/quiet.ts'
-import { addDays } from '../../shared/time.ts'
+import { addDays, LATEST, realDay } from '../../shared/time.ts'
 import { api } from '../lib/api.ts'
 import { useShop } from '../lib/data.tsx'
 import { useI18n } from '../lib/i18n.tsx'
@@ -16,7 +16,9 @@ import { Price } from './quiet.tsx'
 
 export const useDayName = () => {
   const { t, date } = useI18n(), { config } = useShop()
-  return (d: string, opts?: Intl.DateTimeFormatOptions) => d === config.today ? t('today') : d === addDays(config.today, 1) ? t('tomorrow') : date(d, opts)
+  // Past midnight the shop may still be on yesterday's day. "Today" is then the next one, as on the phone in your hand.
+  const night = config.now >= 1440, today = night ? addDays(config.today, 1) : config.today
+  return (d: string, opts?: Intl.DateTimeFormatOptions, start = 0) => { const day = realDay(d, start).date; return day === today ? t('today') : day === addDays(today, 1) ? t('tomorrow') : night && day === config.today ? t('tonight') : date(day, opts) }
 }
 
 /** What a service costs and takes across a team: one price, or the lowest with "from". */
@@ -38,7 +40,7 @@ export function TicketCard({ items, cut, people = [], barber, date, start, end, 
           {cut && <h3>{i.of(cut)}{cut.fade && <small className="muted">{i.t('comma')}{i.t(cut.fade)}</small>}</h3>}
           <ul>{items.map((x, k) => <li key={x.id + k}><span>{i.of(x)}</span><Price price={x.price} full={x.full} money={money} /></li>)}</ul>
           <dl>
-            {date && <div><dt>{i.t('date')}</dt><dd>{i.date(date)}</dd></div>}
+            {date && <div><dt>{i.t('date')}</dt><dd>{i.day(date, start ?? 0)}</dd></div>}
             {start !== undefined && <div><dt>{i.t('time')}</dt><dd className="num"><bdi dir="ltr">{i.time(start)}{end ? `–${i.time(end)}` : ''}</bdi></dd></div>}
             {barber && <div><dt>{i.t('barber')}</dt><dd>{barber}</dd></div>}
             {name && <div><dt>{i.t('name')}</dt><dd><bdi>{name}</bdi></dd></div>}
@@ -80,7 +82,7 @@ export function TimePicker({ serviceIds, each, barberId, length, value, onPick }
 
   const slide = (dir: number) => strip.current?.scrollBy({ left: dir * (rtl ? -1 : 1) * strip.current.clientWidth * .8, behavior: 'smooth' })
   const state = days?.find(d => d.date === value.date)?.state
-  const groups = [['morning', 0, 720], ['afternoon', 720, 1020], ['evening', 1020, 1441]] as const
+  const groups = [['morning', 0, 720], ['afternoon', 720, 1020], ['evening', 1020, 1440], ['afterMidnight', 1440, LATEST]] as const
   if (failed) return <p className="empty">{t('e_network')} <Button kind="line" small onClick={() => setN(x => x + 1)}>{t('next')}</Button></p>
   return (
     <div className="times">
@@ -89,7 +91,7 @@ export function TimePicker({ serviceIds, each, barberId, length, value, onPick }
         <div className="strip" ref={strip}>
           {(days ?? Array.from({ length: 9 }, () => null)).map((d, k) => d ? (
             <button key={d.date} type="button" className={`day day-${d.state}`} aria-pressed={d.date === value.date} disabled={d.state === 'closed'} onClick={() => onPick({ date: d.date, start: null })}>
-              <small>{k < 2 ? dayName(d.date) : fmt(d.date, { weekday: 'short' })}</small><b className="num">{Number(d.date.slice(8))}</b><small>{d.state === 'closed' ? t('closed') : d.state === 'queue' ? t('walkShort') : d.state === 'full' ? t('full') : d.state === 'few' ? t('few') : fmt(d.date, { month: 'short' })}</small>
+              <small>{k < 3 ? dayName(d.date, { weekday: 'short' }) : fmt(d.date, { weekday: 'short' })}</small><b className="num">{Number(d.date.slice(8))}</b><small>{d.state === 'closed' ? t('closed') : d.state === 'queue' ? t('walkShort') : d.state === 'full' ? t('full') : d.state === 'few' ? t('few') : fmt(d.date, { month: 'short' })}</small>
             </button>
           ) : <span key={k} className="day ghost" />)}
         </div>
@@ -98,7 +100,7 @@ export function TimePicker({ serviceIds, each, barberId, length, value, onPick }
       {state === 'closed' ? <p className="empty">{t('dayClosed')}</p> : state === 'queue' ? <p className="empty">{t('walkDay')}</p> : state === 'full' ? <Waitlist key={value.date + lang} date={value.date} serviceIds={serviceIds} each={each} length={length} barberId={barberId} />
         : !slots ? <div className="slots" aria-busy="true">{Array.from({ length: 12 }, (_, k) => <span key={k} className="slot ghost" />)}</div>
         : groups.map(([label, from, to]) => { const list = slots.filter(s => s.start >= from && s.start < to); return list.length > 0 && (
-          <section key={label}><h3>{t(label)}</h3><div className="slots">{list.map(s => <button key={s.start} type="button" className="slot num" aria-pressed={s.start === value.start} onClick={() => onPick({ ...value, start: s.start, who: s.barberIds })}>{time(s.start)}{less(s.start) > 0 && <small>{t('percentOff', { n: less(s.start) })}</small>}</button>)}</div></section>
+          <section key={label}><h3>{t(label, { d: fmt(addDays(value.date, 1)) })}</h3><div className="slots">{list.map(s => <button key={s.start} type="button" className="slot num" aria-pressed={s.start === value.start} onClick={() => onPick({ ...value, start: s.start, who: s.barberIds })}>{time(s.start)}{less(s.start) > 0 && <small>{t('percentOff', { n: less(s.start) })}</small>}</button>)}</div></section>
         ) })}
     </div>
   )

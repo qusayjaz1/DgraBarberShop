@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Lang } from '../../shared/types.ts'
 import { langOf, say } from '../../shared/lang.ts'
-import { formatDate, hhmm } from '../../shared/time.ts'
+import { formatDate, hhmm, realDay } from '../../shared/time.ts'
 import { counts } from './counts.ts'
 import { he } from './he.ts'
 import { words, type Word } from './words.ts'
@@ -21,6 +21,8 @@ export function textsIn(lang: Lang) {
     text: (x: object | null | undefined, key: string) => say(x, key, lang),
     names: (items: Named[]) => items.map(x => say(x, 'name', lang)).join(lang === 'ar' ? ' و' : ' + '),
     date: (d: string, opts?: Intl.DateTimeFormatOptions) => formatDate(d, lang, opts),
+    /** The day of the calendar a visit falls on, which after midnight is the one after its working day. */
+    day: (d: string, start: number, opts?: Intl.DateTimeFormatOptions) => formatDate(realDay(d, start).date, lang, opts),
     time: hhmm,
     number: (n: number) => Math.round(n).toLocaleString('en-US'),
     money: (n: number, currency: string) => { const v = Math.round(n).toLocaleString('en-US'); return lang !== 'en' ? `\u2068${v} ${currency}\u2069` : `${currency}${v}` },

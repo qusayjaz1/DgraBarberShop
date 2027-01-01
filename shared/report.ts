@@ -1,5 +1,5 @@
 import type { Barber, Booking, Expense, GiftCard, PayMethod, Report, Sale } from './types.ts'
-import { addDays, daysBetween, weekday } from './time.ts'
+import { addDays, daysBetween, realDay, weekday } from './time.ts'
 import { vias } from './via.ts'
 
 export interface Counter { sales: Sale[]; giftCards: GiftCard[]; expenses: Expense[] }
@@ -14,7 +14,7 @@ export function buildReport(all: Booking[], barbers: Pick<Barber, 'id' | 'commis
   const sum = (list: Booking[], key: 'amount' | 'tip') => list.reduce((n, b) => n + b.payment![key], 0)
   const revenue = sum(done, 'amount')
   const heat = Array.from({ length: 7 }, () => Array<number>(24).fill(0))
-  for (const b of done) heat[weekday(b.date)][Math.floor(b.start / 60)]++
+  for (const b of done) { const at = realDay(b.date, b.start); heat[weekday(at.date)][Math.floor(at.minute / 60)]++ }
   const services = new Map<string, Report['byService'][number]>()
   for (const b of done) {
     const listed = b.items.reduce((n, i) => n + i.price, 0)
