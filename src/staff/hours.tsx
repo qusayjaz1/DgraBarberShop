@@ -9,6 +9,7 @@ import { handoff } from '../lib/router.ts'
 import { Button, Field, Segments, Select, Sheet, Toggle, useRun, useToast } from '../ui.tsx'
 import { AddSheet } from './add-sheet.tsx'
 import { Quiet } from './quiet.tsx'
+import { Ramadan } from './ramadan.tsx'
 import { useAct, useStaff } from './state.tsx'
 
 type Then = 'keep' | 'cancel' | 'swap'
@@ -77,6 +78,7 @@ function Editor({ b, locked }: { b: StaffBarber | null; locked: boolean }) {
         <div className="row"><Button busy={run.busy} disabled={!dirty} onClick={() => void send(b ? f : { hours: f.hours })}>{t('saveHours')}</Button>{dirty && <Button kind="quiet" onClick={() => setF(start)}>{t('undo')}</Button>}</div></section>}
       <div className="stack">
         {!locked && <Month b={b} onSave={dates => send({ dates })} busy={run.busy} />}
+        {!b && owner && <Ramadan onSave={(dates, said) => send({ dates }, said)} busy={run.busy} />}
         {!b && owner && <Quiet key={JSON.stringify(s.settings.quiet ?? [])} />}
         {b && !locked && <section className="stack"><h2>{t('onlineBooking')}</h2><Toggle label={t('pauseMe')} on={b.paused} onChange={paused => void send({ paused })} />{b.paused && <p className="notice"><Pause size={16} aria-hidden="true" /> {t('pausedText')}</p>}<Select label={t('gapLabel')} hint={t('gapHint')} value={String(b.gap)} onChange={v => void send({ gap: Number(v) })} options={[...new Set([0, 5, 10, 15, 20, 30, b.gap])].sort((x, y) => x - y).map(n => ({ value: String(n), label: n ? t('min', { n }) : t('noGap') }))} /></section>}
         <section className="stack"><h2>{t('timeOff')}</h2>{ahead.length ? <ul className="rows">{ahead.map(x => <li key={x.id} className="line still"><span className="grow"><b>{short(x.date)}{x.last !== x.date && ` – ${short(x.last)}`}</b><small className="num">{x.end - x.start >= 1439 ? t('wholeDay') : <bdi dir="ltr">{hhmm(x.start)}–{hhmm(x.end)}</bdi>}{b && !x.barberId && <>{t('comma')}{t('everyone')}</>}{x.reason && <>{t('comma')}<bdi>{x.reason}</bdi></>}</small></span>{(owner || x.barberId) && <button type="button" className="icon-btn" aria-label={`${t('remove')}: ${short(x.date)}`} onClick={() => act('DELETE', 'staff/blocks/' + (x.range ?? x.id))}><Trash2 size={18} /></button>}</li>)}</ul> : <p className="empty">{t('noClosures')}</p>}<div><Button kind="line" onClick={() => setOff(true)}><Plus size={18} />{t('addTimeOff')}</Button></div></section>

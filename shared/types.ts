@@ -3,7 +3,7 @@ export type Lang = 'en' | 'ar' | 'he'
 export interface DayHours { open: number; close: number; closed: boolean; /** A break inside the day, every week. Customers are never offered it. */ rest?: { start: number; end: number } | null }
 /** One date that does not follow the week: off, open at other hours, or open on a day that is normally closed. */
 /** `only` is the shop's: bookings and no line, or the line and no bookings online. */
-export interface DateHours extends DayHours { date: string; only?: 'bookings' | 'queue' }
+export interface DateHours extends DayHours { date: string; only?: 'bookings' | 'queue'; /** A day of Ramadan at the shop: when the sun goes down. Its break is the break of every chair. */ iftar?: number; /** Barbers with a week of their own work the shop's hours on this day. */ all?: boolean }
 
 /** Hours with few clients, on these days of the week, when a booked visit costs less. */
 export interface QuietHours { days: number[]; start: number; end: number; percent: number }

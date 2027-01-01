@@ -31,7 +31,7 @@ export function Home() {
       </section>
 
       {special.length > 0 && <section className="band special"><div className="wrap split"><h2>{t('specialDays')}</h2>
-        <ul>{special.map(d => <li key={d.from}><b>{short(d.from)}{d.to !== d.from && ` – ${short(d.to)}`}</b><span className="num">{d.closed ? t('closed') : <bdi dir="ltr">{hhmm(d.open)}–{hhmm(d.close)}</bdi>}</span>{d.only && <span className="status">{t(d.only === 'queue' ? 'walkOnly' : 'bookOnly')}</span>}</li>)}</ul></div></section>}
+        <ul>{special.map(d => <li key={d.from}><b>{short(d.from)}{d.to !== d.from && ` – ${short(d.to)}`}</b><span className="num">{d.closed ? t('closed') : <bdi dir="ltr">{hhmm(d.open)}–{hhmm(d.close)}</bdi>}</span>{d.iftar && <><span className="muted">{t('iftarPublic')}</span><span className="status">{t('ramadan')}</span></>}{d.only && <span className="status">{t(d.only === 'queue' ? 'walkOnly' : 'bookOnly')}</span>}</li>)}</ul></div></section>}
 
       <section className="band prices"><div className="wrap split">
         <div><h2>{t('services')}</h2>{s.loyaltyEvery > 0 && <div className="card-line"><StampRow every={s.loyaltyEvery} stamps={s.loyaltyEvery} /><p>{t('loyaltyLine', { n: s.loyaltyEvery })}</p></div>}

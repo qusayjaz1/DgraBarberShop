@@ -45,6 +45,7 @@ Many barber shops in one place: customers find a free chair, wedding barbers ans
 - Quiet hours: days and times when a booked visit costs less. There is no way to make busy hours cost more
 - Running behind: say how many minutes a chair is late, and the next clients are told. Those without notifications are listed with a ready WhatsApp message
 - Closing the day: count the cash and see if it matches what was sold, what is missing or extra, and what stays in the till for the next day. Owner only
+- Ramadan hours for the whole month in one go: the dates come from the calendar, and each day has its break round its own iftar
 - Open after midnight, until six in the morning at the latest: a visit at 01:00 belongs to the evening before, and clients read the real date
 - A goal for the month for each barber, and what it takes a day to get there. The barber sees their own
 - A copy of the shop's data as one spreadsheet, for the owner only. It is for keeping and reading; it cannot be loaded back

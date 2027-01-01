@@ -23,10 +23,11 @@ function ownDay(barber: Hours, date: string): DayHours | null {
 
 /** The hours as they were set, before the night before is taken into account. */
 function setHours(db: ShopHours, barber: Hours, date: string): Span & { rest: Span | null } | null {
-  const shop = db.settings.dates.find(d => d.date === date) ?? db.settings.hours[weekday(date)], mine = ownDay(barber, date), own = mine ?? shop
+  const special = db.settings.dates.find(d => d.date === date), shop = special ?? db.settings.hours[weekday(date)], iftar = special?.iftar !== undefined && !barber.dates.some(d => d.date === date)
+  const week = ownDay(barber, date), mine = iftar && special.all && !week?.closed ? null : week, own = mine ?? shop
   if (own.closed || (shop.closed && !(barber.anyHours && mine))) return null
   const free = barber.anyHours && !!mine, start = free ? own.open : Math.max(shop.open, own.open), end = free ? own.close : Math.min(shop.close, own.close)
-  return start < end ? { start, end, rest: own.rest ?? null } : null
+  return start < end ? { start, end, rest: (iftar ? shop : own).rest ?? null } : null
 }
 /** When a barber works on a date, and their break. A single date beats the week; the shop's hours are the limit unless the barber may work outside them. */
 export function dayFor(db: ShopHours, barber: Hours, date: string): Span & { rest: Span | null } | null {

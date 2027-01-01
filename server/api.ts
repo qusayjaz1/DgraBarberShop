@@ -82,7 +82,7 @@ function cleanHours(v: unknown): DayHours[] | null {
 function cleanDates(v: unknown, today: string, shop = false): DateHours[] {
   const list = Array.isArray(v) ? v.slice(0, 200) : []
   for (const d of list) check(isDate(d?.date), 400, 'time')
-  const byDate = new Map(list.map(d => [d.date as string, { date: d.date as string, ...cleanHours(Array(7).fill(d))![0], ...(shop && !d.closed && (d.only === 'queue' || d.only === 'bookings') && { only: d.only }) }]))
+  const byDate = new Map(list.map(d => [d.date as string, { date: d.date as string, ...cleanHours(Array(7).fill(d))![0], ...(shop && !d.closed && (d.only === 'queue' || d.only === 'bookings') && { only: d.only }), ...(shop && !d.closed && within(d.iftar, 0, 1439) !== undefined && { iftar: within(d.iftar, 0, 1439), ...(d.all === true && { all: true }) }) }]))
   return [...byDate.values()].filter(d => d.date >= today).sort((a, b) => a.date.localeCompare(b.date))
 }
 /** Thrown to look at what a change would do without saving it. */
